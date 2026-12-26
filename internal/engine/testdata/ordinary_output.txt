@@ -1,0 +1,103 @@
+$ git log --oneline -3
+0fda1f6 Merge pull request #38 from c12o-dev/docs/readme-demo-gif
+312620e docs: embed demo GIF in README
+commit 53f411e7a1b2c3d4e5f60718293a4b5c6d7e8f90
+Author: Jo Doe <jo@example.com>
+$ docker ps
+CONTAINER ID   IMAGE                 COMMAND                  CREATED        STATUS        PORTS                                       NAMES
+3f2a9c81d0be   postgres:17-alpine    "docker-entrypoint.s…"   3 hours ago    Up 3 hours    0.0.0.0:5432->5432/tcp, :::5432->5432/tcp   db-1
+$ docker pull redis
+Digest: sha256:4c1a7a8d1a4b6e2f0c3d5e7f9a1b3c5d7e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b
+Status: Image is up to date for redis:latest
+$ kubectl get pods -A
+NAMESPACE     NAME                                      READY   STATUS    RESTARTS   AGE
+kube-system   coredns-5dd5756b68-xk2vq                  1/1     Running   0          12d
+default       token-refresher-7c9f8b6d5-abcde           1/1     Running   2          3d
+$ kubectl get secret
+NAME                  TYPE                                  DATA   AGE
+default-token-x7k2p   kubernetes.io/service-account-token   3      41d
+db-password           Opaque                                1      12d
+$ kubectl describe secret db-password
+password:  24 bytes
+token:     1024 bytes
+$ kubectl get cm -o yaml
+  uid: 9f1c2b3a-4d5e-6f70-8192-a3b4c5d6e7f8
+  resourceVersion: "48213377"
+  tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUM1ekNDQWMrZ0F3SUJBZ0lCQURBTkJna3Foa2lHOXcwQkFRc0ZBREFW
+-----BEGIN CERTIFICATE-----
+MIIDdzCCAl+gAwIBAgIEAgAAuTANBgkqhkiG9w0BAQUFADBaMQswCQYDVQQGEwJJ
+RTESMBAGA1UEChMJQmFsdGltb3JlMRMwEQYDVQQLEwpDeWJlclRydXN0MSIwIAYD
+-----END CERTIFICATE-----
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYWnm/eplO9BFtXszMRQNL5UtKENw
+-----END PUBLIC KEY-----
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl jo@laptop
+SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8 github.com (ED25519)
+$ npm install
+npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory.
+added 412 packages, and audited 413 packages in 9s
+      "resolved": "https://registry.npmjs.org/@babel/core/-/core-7.26.0.tgz",
+      "integrity": "sha512-i1SLeK+DzNnQ3LL/CswPCa/E5u4lh1k6IAEphON8F+cXt0t9euTshDru0q7/IqMa1PMPz5RnHuHscF8/ZJsStg==",
+$ go test ./...
+ok  	example.com/app/token	0.412s	coverage: 81.7% of statements
+--- FAIL: TestPasswordReset/expired_token (0.03s)
+$ ls -la ~/.config
+-rw-------  1 jo jo   1675 Dec  1 09:12 id_rsa
+-rw-r--r--  1 jo jo    398 Dec  1 09:12 credentials.example.json
+drwxr-xr-x 12 jo jo   4096 Dec 26 10:32 secrets
+$ env
+PATH=/usr/local/bin:/usr/bin:/bin
+PWD=/home/jo/src/app
+OLDPWD=/home/jo
+SSH_AUTH_SOCK=/tmp/ssh-XXXXXXabcdef/agent.12345
+GPG_AGENT_INFO=/run/user/1000/gnupg/S.gpg-agent:0:1
+DB_PASSWORD_FILE=/run/secrets/db_password
+VAULT_TOKEN_PATH=/home/jo/.vault-token
+MAX_TOKENS=4096
+SECRET_NAME=prod/db/main
+ANTHROPIC_MODEL=claude-sonnet
+AWS_REGION=ap-northeast-1
+AWS_PROFILE=dev
+$ aws sts get-caller-identity
+    "UserId": "AIDASAMPLEUSERID12345",
+    "Arn": "arn:aws:iam::123456789012:user/jo"
+$ terraform plan
+  # aws_secretsmanager_secret.db will be created
+  + resource "aws_secretsmanager_secret" "db" {
+      + arn                            = (known after apply)
+      + password                       = (sensitive value)
+      + token                          = (known after apply)
+      + recovery_window_in_days        = 30
+Plan: 1 to add, 0 to change, 0 to destroy.
+2026-12-26T10:32:14.123Z INFO  [http-nio-8080-exec-1] c.e.web.UserController : GET /api/users/42 200 34ms
+2026-12-26T10:32:15.004Z WARN  token expired for user=42, refreshing
+2026-12-26T10:32:15.119Z ERROR invalid password for user "admin" from 10.0.0.42 port 52144 ssh2
+2026-12-26T10:32:15.120Z DEBUG tokens: prompt=1204 completion=356 total=1560
+2026-12-26T10:32:16.000Z INFO  trace_id=4bf92f3577b34da6a3ce929d0e0e4736 span_id=00f067aa0ba902b7
+2026-12-26T10:32:17.000Z INFO  next_token: eyJsYXN0IjoxMjM0NTY3fQ page 3
+2026-12-26T10:32:18.000Z INFO  connecting to postgres://app@db.internal:5432/main
+2026-12-26T10:32:19.000Z INFO  connecting to postgres://app:***@db.internal:5432/main
+10.0.0.1 - - [26/Dec/2026:10:32:14 +0000] "GET /static/app.3f9a1c2b.js HTTP/1.1" 200 48213 "https://example.com/" "Mozilla/5.0"
+Traceback (most recent call last):
+  File "/app/auth.py", line 42, in get_token
+    token = self.client.fetch_token(url, auth=auth)
+KeyError: 'access_token'
+SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+error[E0425]: cannot find value `secret` in this scope
+  password: Mapped[str] = mapped_column(String(255))
+  const apiKey = process.env.API_KEY ?? "";
+  if (token === null) return redirect("/login");
+  api_key: str = Field(..., description="The API key")
+  "password": "The password must be at least 12 characters",
+  "token_type": "Bearer",
+  "tokenEndpoint": "https://login.example.com/oauth2/token",
+  secretRef: { name: db-password, key: password }
+  secretKeyRef:
+    name: db-password
+    key: password
+  curl -u "$USER:$PASS" -H "Authorization: Bearer $TOKEN" https://api.example.com
+Enter passphrase for key '/home/jo/.ssh/id_ed25519':
+Password:
+[sudo] password for jo:
+Your one-time code will be sent by email.
+パスワード: 8文字以上で入力してください

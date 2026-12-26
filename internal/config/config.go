@@ -1,11 +1,18 @@
+// Package config loads the TOML configuration described in
+// docs/specs/003-config-format.md.
 package config
 
 import (
 	"fmt"
-	"github.com/BurntSushi/toml"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/c12o-dev/mask-pipe/internal/engine"
 )
 
 type Config struct {
@@ -13,6 +20,9 @@ type Config struct {
 	Custom    []CustomPattern  `toml:"custom"`
 	Display   DisplayConfig    `toml:"display"`
 	Allowlist []AllowlistEntry `toml:"allowlist"`
+
+	Path     string   `toml:"-"` // file the config came from, if any
+	Warnings []string `toml:"-"` // settings that have no effect
 }
 
 type CustomPattern struct {
@@ -34,23 +44,17 @@ type AllowlistEntry struct {
 }
 
 func Default() *Config {
-	return &Config{
-		Builtin: nil,
-		Display: DisplayConfig{
-			MaskChar: "*",
-			ShowTail: 4,
-			Color:    true,
-		},
-	}
+	return &Config{Display: DisplayConfig{Color: true}}
 }
 
-// Load finds and parses the config file. Returns Default() if no file found.
-func Load(explicitPath string) (*Config, error) {
+// Load finds and parses the config file. Without one it returns Default().
+// builtins lists the valid keys of [builtin].
+func Load(explicitPath string, builtins []string) (*Config, error) {
 	path := findConfigFile(explicitPath)
 	if path == "" {
 		return Default(), nil
 	}
-	return loadFile(path)
+	return loadFile(path, builtins)
 }
 
 func findConfigFile(explicit string) string {
@@ -85,11 +89,29 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-func loadFile(path string) (*Config, error) {
+func loadFile(path string, builtins []string) (*Config, error) {
 	cfg := Default()
-	if _, err := toml.DecodeFile(path, cfg); err != nil {
+	cfg.Path = path
+	meta, err := toml.DecodeFile(path, cfg)
+	if err != nil {
 		return nil, fmt.Errorf("config %s: %w", path, err)
 	}
+	// A misspelt key would otherwise leave the user believing in a rule or a
+	// setting that does nothing.
+	var reported []string
+	for _, key := range meta.Undecoded() {
+		if slices.ContainsFunc(reported, func(p string) bool { return strings.HasPrefix(key.String(), p+".") }) {
+			continue // the table around it is already reported
+		}
+		reported = append(reported, key.String())
+		cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("config %s: unknown setting %q has no effect", path, key.String()))
+	}
+	for id := range cfg.Builtin {
+		if !slices.Contains(builtins, id) {
+			cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("config %s: [builtin] has no pattern %q; see mask-pipe list-patterns", path, id))
+		}
+	}
+	slices.Sort(cfg.Warnings)
 	if err := validate(cfg); err != nil {
 		return nil, fmt.Errorf("config %s: %w", path, err)
 	}
@@ -102,6 +124,10 @@ func validate(cfg *Config) error {
 		if len(runes) != 1 {
 			return fmt.Errorf("[display].mask_char must be a single character, got %q", cfg.Display.MaskChar)
 		}
+	}
+
+	if cfg.Display.ShowTail < 0 {
+		return fmt.Errorf("[display].show_tail must not be negative")
 	}
 
 	names := make(map[string]bool)
@@ -147,14 +173,6 @@ func (c *Config) IsBuiltinEnabled(id string) bool {
 	return enabled
 }
 
-// MaskCharRune returns the mask character as a rune. Defaults to '*'.
-func (c *Config) MaskCharRune() rune {
-	if c.Display.MaskChar == "" {
-		return '*'
-	}
-	return []rune(c.Display.MaskChar)[0]
-}
-
 // AllowlistRegexps compiles and returns allowlist patterns.
 func (c *Config) AllowlistRegexps() []*regexp.Regexp {
 	var res []*regexp.Regexp
@@ -165,36 +183,12 @@ func (c *Config) AllowlistRegexps() []*regexp.Regexp {
 	return res
 }
 
-// CustomPatternRegexps returns compiled custom patterns ready for use.
-func (c *Config) CustomPatterns() []CompiledCustom {
-	var res []CompiledCustom
+// CustomRules compiles the [[custom]] entries.
+func (c *Config) CustomRules() []engine.Custom {
+	var res []engine.Custom
 	for _, cp := range c.Custom {
 		re, _ := regexp.Compile(cp.Pattern) // already validated
-		cc := CompiledCustom{
-			Name:        cp.Name,
-			Regex:       re,
-			Replacement: cp.Replacement,
-			ShowTail:    c.Display.ShowTail,
-		}
-		if cp.ShowTail != nil {
-			cc.ShowTail = *cp.ShowTail
-		}
-		res = append(res, cc)
+		res = append(res, engine.Custom{Name: cp.Name, Regex: re, Replacement: cp.Replacement, ShowTail: cp.ShowTail})
 	}
 	return res
-}
-
-type CompiledCustom struct {
-	Name        string
-	Regex       *regexp.Regexp
-	Replacement string
-	ShowTail    int
-}
-
-// MaskChar returns the mask character string (for use with strings.Repeat).
-func (c *Config) MaskCharStr() string {
-	if c.Display.MaskChar == "" {
-		return "*"
-	}
-	return string([]rune(c.Display.MaskChar)[:1])
 }

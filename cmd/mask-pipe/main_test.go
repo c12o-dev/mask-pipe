@@ -2,148 +2,218 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/c12o-dev/mask-pipe/patterns"
 )
 
-func TestVersionFlag(t *testing.T) {
-	for _, arg := range []string{"--version", "-V"} {
-		t.Run(arg, func(t *testing.T) {
-			var stdout, stderr bytes.Buffer
-			code := run([]string{arg}, strings.NewReader(""), &stdout, &stderr)
-			if code != 0 {
-				t.Errorf("exit code = %d, want 0; stderr=%q", code, stderr.String())
-			}
-			if !strings.Contains(stdout.String(), "mask-pipe") {
-				t.Errorf("stdout = %q, want to contain \"mask-pipe\"", stdout.String())
+const awsKey = "AKIAIOSFODNN7EXAMPLE"
+
+// TestMain lets the test binary stand in for mask-pipe and for the commands
+// that "run" executes, so tests see real processes, exit codes and signals.
+func TestMain(m *testing.M) {
+	switch os.Getenv("MASK_PIPE_TEST_ACT_AS") {
+	case "mask-pipe":
+		os.Unsetenv("MASK_PIPE_TEST_ACT_AS")
+		main()
+	case "":
+		os.Exit(m.Run())
+	}
+}
+
+func exe(args ...string) *exec.Cmd {
+	cmd := exec.Command(os.Args[0], args...)
+	cmd.Env = append(os.Environ(), "MASK_PIPE_TEST_ACT_AS=mask-pipe", "MASK_PIPE_CONFIG=")
+	return cmd
+}
+
+func call(t *testing.T, stdin string, args ...string) (stdout, stderr string, code int) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	var out, errOut bytes.Buffer
+	code = run(args, strings.NewReader(stdin), &out, &errOut)
+	return out.String(), errOut.String(), code
+}
+
+func writeConfig(t *testing.T, text string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestFilter(t *testing.T) {
+	disabled := writeConfig(t, "[builtin]\naws_access_key = false\n")
+	stars := writeConfig(t, "[display]\nmask_char = \"*\"\nshow_tail = 4\n")
+	custom := writeConfig(t, "[[custom]]\nname = \"emp\"\npattern = 'emp-[0-9]{8}'\nshow_tail = 2\n")
+	tests := []struct {
+		name, want string
+		args       []string
+	}{
+		{"default", "a [REDACTED:aws_access_key] emp-12345678\n", nil},
+		{"tail", "a [REDACTED:aws_access_key ...MPLE] emp-12345678\n", []string{"--show-tail", "4"}},
+		{"mask character", "a ######## emp-12345678\n", []string{"--mask-char", "#"}},
+		{"dry run", "a [MATCH:aws_access_key]" + awsKey + "[/MATCH] emp-12345678\n", []string{"--dry-run"}},
+		{"disabled in config", "a " + awsKey + " emp-12345678\n", []string{"--config", disabled}},
+		{"stars from config", "a ********MPLE emp-12345678\n", []string{"--config", stars}},
+		{"custom pattern with its own tail", "a [REDACTED:aws_access_key] [REDACTED:custom:emp ...78]\n", []string{"--config", custom}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, errOut, code := call(t, "a "+awsKey+" emp-12345678\n", tt.args...)
+			if out != tt.want || errOut != "" || code != 0 {
+				t.Errorf("code %d, stderr %q\n got %q\nwant %q", code, errOut, out, tt.want)
 			}
 		})
 	}
 }
 
-func TestHelpFlag(t *testing.T) {
-	for _, arg := range []string{"--help", "-h"} {
-		t.Run(arg, func(t *testing.T) {
-			var stdout, stderr bytes.Buffer
-			code := run([]string{arg}, strings.NewReader(""), &stdout, &stderr)
-			if code != 0 {
-				t.Errorf("exit code = %d, want 0", code)
-			}
-			if !strings.Contains(stdout.String(), "Usage") {
-				t.Errorf("stdout missing Usage section: %q", stdout.String())
+func TestUsageErrors(t *testing.T) {
+	for _, args := range [][]string{{"--bogus"}, {"notreal"}, {"run"}, {"run", "--"}, {"--mask-char", "ab"}, {"run", "--bogus", "ls"}} {
+		out, errOut, code := call(t, "", args...)
+		if code != exitUsage || out != "" || !strings.HasPrefix(errOut, "mask-pipe: ") {
+			t.Errorf("%q: code %d, stdout %q, stderr %.80q", args, code, out, errOut)
+		}
+	}
+}
+
+// Nothing may pass through when the configuration cannot be honoured.
+func TestConfigErrorsStopTheFilter(t *testing.T) {
+	for _, args := range [][]string{
+		{"--config", "/nonexistent/config.toml"},
+		{"--config", writeConfig(t, "[[custom]]\nname = \"x\"\npattern = '['\n")},
+		{"--secret-env", "MASK_PIPE_TEST_UNSET"},
+	} {
+		out, errOut, code := call(t, awsKey+"\n", args...)
+		if code != exitError || out != "" || errOut == "" {
+			t.Errorf("%q: code %d, stdout %q, stderr %q", args, code, out, errOut)
+		}
+	}
+}
+
+func TestIneffectiveConfigIsReported(t *testing.T) {
+	cfg := writeConfig(t, "[builtin]\ngithub_tokens = false\n[display]\nshow_tial = 4\n")
+	_, errOut, code := call(t, "x\n", "--config", cfg)
+	if code != 0 || !strings.Contains(errOut, "github_tokens") || !strings.Contains(errOut, "show_tial") {
+		t.Errorf("code %d, stderr %q", code, errOut)
+	}
+	out, _, code := call(t, "", "--config", cfg, "doctor")
+	if code != exitError || !strings.Contains(out, "github_tokens") {
+		t.Errorf("doctor: code %d, %q", code, out)
+	}
+}
+
+func TestSecretEnv(t *testing.T) {
+	t.Setenv("MY_VALUE", "plain words here")
+	out, _, code := call(t, "say plain words here!\n", "--secret-env", "MY_VALUE")
+	if want := "say [REDACTED:known_value]!\n"; code != 0 || out != want {
+		t.Errorf("code %d, got %q, want %q", code, out, want)
+	}
+	t.Setenv("MY_VALUE", "abc")
+	if _, errOut, code := call(t, "", "--secret-env", "MY_VALUE"); code != exitError || strings.Contains(errOut, "abc") {
+		t.Errorf("short value: code %d, stderr %q", code, errOut)
+	}
+}
+
+func TestInformationalCommands(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--help"}, "Usage"},
+		{[]string{"-h"}, "Usage"},
+		{[]string{"--version"}, "mask-pipe dev"},
+		{[]string{"-V"}, "mask-pipe dev"},
+		{[]string{"version", "--json"}, `"version":"dev"`},
+		{[]string{"list-patterns"}, "aws_access_key"},
+		{[]string{"list-patterns"}, patterns.PrivateKeyID},
+		{[]string{"doctor"}, "All checks passed"},
+		{[]string{"doctor"}, fmt.Sprintf("%d/%[1]d enabled", len(patterns.IDs()))},
+	} {
+		out, errOut, code := call(t, "", tt.args...)
+		if code != 0 || errOut != "" || !strings.Contains(out, tt.want) {
+			t.Errorf("%q: code %d, stderr %q, stdout lacks %q:\n%.300s", tt.args, code, errOut, tt.want, out)
+		}
+	}
+}
+
+func needShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
+}
+
+func TestRun(t *testing.T) {
+	needShell(t)
+	tests := []struct {
+		name        string
+		args        []string
+		stdin       string
+		out, errOut string
+		code        int
+	}{
+		{"both outputs", []string{"run", "--", "sh", "-c", "echo out $K; echo err $K >&2"}, "", "out [REDACTED:aws_access_key]\n", "err [REDACTED:aws_access_key]\n", 0},
+		{"exit code", []string{"run", "--", "sh", "-c", "exit 7"}, "", "", "", 7},
+		{"killed by a signal", []string{"run", "--", "sh", "-c", "kill -TERM $$"}, "", "", "", 143},
+		{"stdin", []string{"run", "cat"}, awsKey, "[REDACTED:aws_access_key]", "", 0},
+		{"flags after run", []string{"run", "--show-tail", "4", "--", "sh", "-c", "echo $K"}, "", "[REDACTED:aws_access_key ...MPLE]\n", "", 0},
+		{"flags of the command", []string{"run", "sh", "-c", "echo $1", "--", "--config"}, "", "--config\n", "", 0},
+		{"named variable", []string{"--secret-env", "ODD", "run", "--", "sh", "-c", "echo $ODD"}, "", "[REDACTED:known_value]\n", "", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := exe(tt.args...)
+			cmd.Env = append(cmd.Env, "K="+awsKey, "ODD=just some words")
+			cmd.Stdin = strings.NewReader(tt.stdin)
+			var out, errOut bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &out, &errOut
+			cmd.Run()
+			if out.String() != tt.out || errOut.String() != tt.errOut || cmd.ProcessState.ExitCode() != tt.code {
+				t.Errorf("code %d, stdout %q, stderr %q", cmd.ProcessState.ExitCode(), out.String(), errOut.String())
 			}
 		})
 	}
-}
-
-func TestInvalidFlag(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"--bogus"}, strings.NewReader(""), &stdout, &stderr)
-	if code != 2 {
-		t.Errorf("exit code = %d, want 2", code)
-	}
-	if stderr.Len() == 0 {
-		t.Error("stderr should contain an error message")
-	}
-	if stdout.Len() != 0 {
-		t.Errorf("stdout should be empty on flag error, got %q", stdout.String())
+	for path, want := range map[string]int{"/nonexistent/command": 127, t.TempDir(): 126} {
+		cmd := exe("run", "--", path)
+		if cmd.Run(); cmd.ProcessState.ExitCode() != want {
+			t.Errorf("%s: exit code %d, want %d", path, cmd.ProcessState.ExitCode(), want)
+		}
 	}
 }
 
-func TestCleanPassthrough(t *testing.T) {
-	input := "hello\nworld\n"
-	var stdout, stderr bytes.Buffer
-	code := run(nil, strings.NewReader(input), &stdout, &stderr)
-	if code != 0 {
-		t.Errorf("exit code = %d, want 0; stderr=%q", code, stderr.String())
+// Ctrl-C goes to the whole pipeline. What the command prints while stopping
+// must still come out, redacted.
+func TestInterruptKeepsRedacting(t *testing.T) {
+	needShell(t)
+	script := `trap 'echo bye $K; exit 3' INT; echo ready; while :; do sleep 0.05; done`
+	cmd := exe("run", "--", "sh", "-c", script)
+	cmd.Env = append(cmd.Env, "K="+awsKey)
+	setProcessGroup(cmd)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if stdout.String() != input {
-		t.Errorf("stdout = %q, want %q", stdout.String(), input)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestMaskingEndToEnd(t *testing.T) {
-	input := "key is AKIAIOSFODNN7EXAMPLE\nno secret here\n"
-	want := "key is AKIA************MPLE\nno secret here\n"
-	var stdout, stderr bytes.Buffer
-	code := run(nil, strings.NewReader(input), &stdout, &stderr)
-	if code != 0 {
-		t.Errorf("exit code = %d, want 0; stderr=%q", code, stderr.String())
+	ready := make([]byte, 6)
+	if _, err := io.ReadFull(stdout, ready); err != nil {
+		t.Fatal(err)
 	}
-	if stdout.String() != want {
-		t.Errorf("stdout = %q, want %q", stdout.String(), want)
-	}
-}
-
-func TestListPatternsSubcommand(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"list-patterns"}, strings.NewReader(""), &stdout, &stderr)
-	if code != 0 {
-		t.Errorf("exit code = %d, want 0; stderr=%q", code, stderr.String())
-	}
-	out := stdout.String()
-	if !strings.Contains(out, "aws_access_key") {
-		t.Errorf("output missing aws_access_key: %q", out)
-	}
-	if !strings.Contains(out, "builtin") {
-		t.Errorf("output missing 'builtin' source: %q", out)
-	}
-	if !strings.Contains(out, "enabled") {
-		t.Errorf("output missing 'enabled' status: %q", out)
-	}
-}
-
-func TestDoctorSubcommand(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"doctor"}, strings.NewReader(""), &stdout, &stderr)
-	if code != 0 {
-		t.Errorf("exit code = %d, want 0; stderr=%q", code, stderr.String())
-	}
-	out := stdout.String()
-	if !strings.Contains(out, "All checks passed") {
-		t.Errorf("output missing 'All checks passed': %q", out)
-	}
-	if !strings.Contains(out, "8/8 enabled") {
-		t.Errorf("output missing '8/8 enabled': %q", out)
-	}
-}
-
-func TestUnknownSubcommand(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"notreal"}, strings.NewReader(""), &stdout, &stderr)
-	if code != 2 {
-		t.Errorf("exit code = %d, want 2", code)
-	}
-}
-
-func TestDryRunNoColor(t *testing.T) {
-	input := "key AKIAIOSFODNN7EXAMPLE here\n"
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"--dry-run", "--no-color"}, strings.NewReader(input), &stdout, &stderr)
-	if code != 0 {
-		t.Errorf("exit code = %d, want 0; stderr=%q", code, stderr.String())
-	}
-	out := stdout.String()
-	if !strings.Contains(out, "[MATCH:aws_access_key]") {
-		t.Errorf("dry-run output missing MATCH tag: %q", out)
-	}
-	if !strings.Contains(out, "AKIAIOSFODNN7EXAMPLE") {
-		t.Errorf("dry-run should preserve original value: %q", out)
-	}
-}
-
-func TestDryRunWithColor(t *testing.T) {
-	input := "AKIAIOSFODNN7EXAMPLE\n"
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"--dry-run"}, strings.NewReader(input), &stdout, &stderr)
-	if code != 0 {
-		t.Errorf("exit code = %d, want 0", code)
-	}
-	out := stdout.String()
-	if !strings.Contains(out, "\033[31m") {
-		t.Errorf("dry-run with color should contain ANSI red: %q", out)
-	}
-	if !strings.Contains(out, "AKIAIOSFODNN7EXAMPLE") {
-		t.Errorf("dry-run should preserve original value: %q", out)
+	interruptGroup(cmd)
+	rest, _ := io.ReadAll(stdout)
+	cmd.Wait()
+	if string(rest) != "bye [REDACTED:aws_access_key]\n" || cmd.ProcessState.ExitCode() != 3 {
+		t.Errorf("code %d, output %q", cmd.ProcessState.ExitCode(), rest)
 	}
 }

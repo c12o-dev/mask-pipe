@@ -1,0 +1,137 @@
+// Command mutants breaks the program on purpose, one change at a time, and
+// checks that the tests notice. A guarantee whose tests cannot fail is not
+// guarded. Run it from the repository root: go run ./internal/mutants
+package main
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+)
+
+type mutant struct{ breaks, file, old, new string }
+
+const (
+	stream     = "internal/engine/stream.go"
+	privateKey = "internal/engine/privatekey.go"
+	detect     = "internal/engine/detect.go"
+	context    = "patterns/context.go"
+)
+
+var mutants = []mutant{
+	{"key: material is dropped until END", privateKey, "return nil, k.isBody(plain)", "k.isBody(plain); return nil, false"},
+	{"key: one ordinary line does not end a key", privateKey, "if k.other >= graceKey ||", "if k.other >= 1 ||"},
+	{"key: a mention does not swallow the log", privateKey, "!k.seen && k.other >= graceMention", "false"},
+	{"key: short last line", privateKey, "len(lead) == 0 || run >= longRun", "len(lead) < 0 || run >= longRun"},
+	{"key: container and timestamp prefixes", privateKey, "|| start == k.prefix", ""},
+	{"key: material after the marker on the same line", privateKey, "if inlineHint.Match(rest) {", "if false {"},
+	{"key: another block ends a key", privateKey, "} else if otherBegin.Match(plain) {", "} else if false {"},
+	{"stream: a pause holds back labelled values", stream, "if r.Context {", "if false {"},
+	{"stream: a pause holds back tokens", stream, "hold = min(hold, bytes.LastIndexAny(line[:at], \" \\t\")+1)", ""},
+	{"stream: a pause holds back key markers", stream, "hold = min(hold, i)", ""},
+	{"stream: a pause holds back known values", stream, "hold = min(hold, len(line)-n)", ""},
+	{"stream: a pause holds back lines when custom rules exist", stream, "|| len(s.engine.detector.customs) > 0", ""},
+	{"stream: CRLF of a hidden line is hidden", stream, "case brk == '\\n' && s.afterCR:", "case false:"},
+	{"stream: the end of a long line is kept", stream, "cut := len(s.buf) - s.engine.overlap", "cut := len(s.buf)"},
+	{"stream: an oversized secret is skipped to its end", stream, "s.buf, s.sent, s.skipRun = s.buf[:0], 0, true\n		return\n	}\n	keep", "s.buf, s.sent = s.buf[:0], 0\n		return\n	}\n	keep"},
+	{"detect: colour inside a token", detect, "spans = d.match(plain, at, spans)", "_ = plain"},
+	{"detect: hyperlink targets", detect, "spans = d.match(raw, nil, spans)", ""},
+	{"detect: escaped line breaks before a token", detect, "(c == 'n' || c == 'r' || c == 't')", "false"},
+	{"detect: word boundaries", detect, "if !r.MidWord && !startsWord(line, at, from) ||", "if"},
+	{"detect: overlapping matches merge", detect, "last.end = max(last.end, s.end)", ""},
+	{"context: placeholders are not secrets", context, "if placeholder.Match(v) || pathLike.Match(v) {", "if false {"},
+	{"context: identifiers are not secrets", context, "return looksRandom(v)", "return true"},
+	{"context: '/' in a URL password", context, "if at = bytes.LastIndexByte(token, '@'); at < 0 {", "if true {"},
+}
+
+func main() {
+	src, err := os.Getwd()
+	check(err)
+	work, err := os.MkdirTemp("", "mutants")
+	check(err)
+	defer os.RemoveAll(work)
+
+	var (
+		wg     sync.WaitGroup
+		mu     sync.Mutex
+		failed int
+		slots  = make(chan struct{}, max(1, runtime.NumCPU()/2))
+	)
+	report := func(bad bool, format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		if bad {
+			failed++
+		}
+		fmt.Printf(format+"\n", args...)
+	}
+	for i, m := range mutants {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			dir := filepath.Join(work, fmt.Sprint(i))
+			check(copyTree(src, dir))
+			path := filepath.Join(dir, filepath.FromSlash(m.file))
+			code, err := os.ReadFile(path)
+			check(err)
+			if n := strings.Count(string(code), m.old); n != 1 {
+				report(true, "STALE     %s: %d matches in %s; update the mutant to the current code", m.breaks, n, m.file)
+				return
+			}
+			check(os.WriteFile(path, []byte(strings.Replace(string(code), m.old, m.new, 1)), 0o600))
+			cmd := exec.Command("go", "test", "-short", "-vet=off", "./internal/engine")
+			cmd.Dir = dir
+			out, err := cmd.CombinedOutput()
+			switch {
+			case err == nil:
+				report(true, "SURVIVED  %s: no test fails without it", m.breaks)
+			case strings.Contains(string(out), "[build failed]"):
+				report(true, "BROKEN    %s: the mutant does not compile\n%s", m.breaks, out)
+			default:
+				report(false, "caught    %s", m.breaks)
+			}
+		})
+	}
+	wg.Wait()
+	if failed > 0 {
+		fmt.Printf("%d of %d mutants need attention\n", failed, len(mutants))
+		os.RemoveAll(work)
+		os.Exit(1)
+	}
+	fmt.Printf("all %d mutants caught\n", len(mutants))
+}
+
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
+		}
+		if ext := filepath.Ext(path); ext != ".go" && ext != ".mod" && ext != ".sum" && ext != ".txt" {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(dst, rel), data, 0o644)
+	})
+}
+
+func check(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "mutants:", err)
+		os.Exit(1)
+	}
+}

@@ -1,0 +1,219 @@
+package engine
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/c12o-dev/mask-pipe/patterns"
+)
+
+const label = "[REDACTED:pem_private_key]"
+
+func b64(rng *rand.Rand, n int) string {
+	s, _, _ := patterns.Expand(fmt.Sprintf("{b64:%d}", n), rng)
+	return s
+}
+
+// keyFormats are ways a private key reaches a terminal. %s is one body line.
+var keyFormats = []struct {
+	name             string
+	begin, line, end string
+	join             string
+}{
+	{"plain", "-----BEGIN RSA PRIVATE KEY-----", "%s", "-----END RSA PRIVATE KEY-----", "\n"},
+	{"crlf", "-----BEGIN PRIVATE KEY-----", "%s", "-----END PRIVATE KEY-----", "\r\n"},
+	{"openssh", "-----BEGIN OPENSSH PRIVATE KEY-----", "%s", "-----END OPENSSH PRIVATE KEY-----", "\n"},
+	{"pgp", "-----BEGIN PGP PRIVATE KEY BLOCK-----\nVersion: GnuPG v2\n", "%s", "-----END PGP PRIVATE KEY BLOCK-----", "\n"},
+	{"encrypted", "-----BEGIN EC PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00\n", "%s", "-----END EC PRIVATE KEY-----", "\n"},
+	{"json or .env, one line", `  "private_key": "-----BEGIN PRIVATE KEY-----`, "%s", `-----END PRIVATE KEY-----\n",`, `\n`},
+	{"doubly escaped", `{\"k\":\"-----BEGIN PRIVATE KEY-----`, "%s", `-----END PRIVATE KEY-----\\n\"}`, `\\n`},
+	{"no breaks", "K=-----BEGIN PRIVATE KEY-----", "%s", "-----END PRIVATE KEY-----", ""},
+	{"spaces for breaks", "K='-----BEGIN PRIVATE KEY-----", "%s", "-----END PRIVATE KEY-----'", " "},
+	{"yaml", "  key: |\n    -----BEGIN PRIVATE KEY-----", "    %s", "    -----END PRIVATE KEY-----", "\n"},
+	{"compose logs", "web-1  | -----BEGIN PRIVATE KEY-----", "web-1  | %s", "web-1  | -----END PRIVATE KEY-----", "\n"},
+	{"coloured compose logs", "\x1b[36mweb-1  |\x1b[0m -----BEGIN PRIVATE KEY-----", "\x1b[36mweb-1  |\x1b[0m %s", "\x1b[36mweb-1  |\x1b[0m -----END PRIVATE KEY-----", "\n"},
+	{"cat -n", "     1\t-----BEGIN PRIVATE KEY-----", "     2\t%s", "    28\t-----END PRIVATE KEY-----", "\n"},
+	{"timestamps", "2026-12-26T10:00:00Z -----BEGIN PRIVATE KEY-----", "2026-12-26T10:00:00Z %s", "2026-12-26T10:00:00Z -----END PRIVATE KEY-----", "\n"},
+	{"diff", "+-----BEGIN PRIVATE KEY-----", "+%s", "+-----END PRIVATE KEY-----", "\n"},
+	{"source code", `  "-----BEGIN PRIVATE KEY-----\n" +`, `  "%s\n" +`, `  "-----END PRIVATE KEY-----\n";`, "\n"},
+	{"json array", `["-----BEGIN PRIVATE KEY-----",`, ` "%s",`, ` "-----END PRIVATE KEY-----"]`, "\n"},
+	{"grep colour", "\x1b[35mk.pem\x1b[0m:\x1b[31m-----BEGIN PRIVATE KEY-----\x1b[0m", "\x1b[35mk.pem\x1b[0m:\x1b[31m%s\x1b[0m", "\x1b[35mk.pem\x1b[0m:-----END PRIVATE KEY-----", "\n"},
+	{"ssh2", "---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----", "%s", "---- END SSH2 ENCRYPTED PRIVATE KEY ----", "\n"},
+	{"putty", "Private-Lines: 5", "%s", "Private-MAC: 00", "\n"},
+}
+
+// A key cut at any byte, with or without a pause there, must not show any of
+// its body.
+func TestPrivateKeyCutAnywhere(t *testing.T) {
+	rng := newRand()
+	e := New(defaults())
+	for _, f := range keyFormats {
+		t.Run(f.name, func(t *testing.T) {
+			body := []string{b64(rng, 64), b64(rng, 64), b64(rng, 64), b64(rng, 64), b64(rng, 22) + "=="}
+			parts := []string{f.begin}
+			for _, l := range body {
+				parts = append(parts, fmt.Sprintf(f.line, l))
+			}
+			doc := strings.Join(append(parts, f.end), f.join) + "\nafter\n"
+			for i := 0; i <= len(doc); i++ {
+				for _, out := range []string{
+					redact(t, e, doc[:i]),
+					redactIdle(t, e, doc[:i], doc[i:]),
+				} {
+					for _, l := range body {
+						if got := leaks(out, l, 5); got != "" {
+							t.Fatalf("cut at %d shows %q:\n%s", i, got, out)
+						}
+					}
+				}
+			}
+			if out := redact(t, e, doc); !strings.HasSuffix(out, "after\n") || !strings.Contains(out, label) {
+				t.Errorf("unexpected output:\n%s", out)
+			}
+		})
+	}
+}
+
+// TestPrivateKeyAllSequences runs the engine on every sequence of up to
+// maxLines line kinds and compares it with keyModel, a direct reading of
+// docs/specs/005-engine.md. Within that bound the check is complete.
+func TestPrivateKeyAllSequences(t *testing.T) {
+	maxLines := 5
+	if testing.Short() {
+		maxLines = 4
+	}
+	rng := newRand()
+	token := "ghp_" + b64(rng, 0) + strings.Repeat("aB3", 12)
+	type kind struct {
+		name, text string
+		out        string // when shown
+		begin, end bool
+		material   bool // hidden while a key is open
+	}
+	const (
+		begin = "-----BEGIN PRIVATE KEY-----"
+		end   = "-----END PRIVATE KEY-----"
+	)
+	body, prefixed, short := b64(rng, 64), "db | "+b64(rng, 64), b64(rng, 9)+"="
+	kinds := []kind{
+		{name: "begin", text: begin, out: label, begin: true},
+		{name: "prefixed begin", text: "db | " + begin, out: "db | " + label, begin: true},
+		{name: "begin with body", text: "k=" + begin + `\n` + body, out: "k=" + label, begin: true},
+		{name: "mention", text: "no " + begin + " found!", out: "no " + label + " found!", begin: true},
+		{name: "end", text: end, out: end, end: true, material: true},
+		{name: "whole key", text: "k=" + begin + body + end + ";", out: "k=" + label + ";", end: true},
+		{name: "other block", text: "-----BEGIN CERTIFICATE-----", out: "-----BEGIN CERTIFICATE-----", end: true},
+		{name: "body", text: body, out: body, material: true},
+		{name: "prefixed body", text: prefixed, out: prefixed, material: true},
+		{name: "short body", text: short, out: short, material: true},
+		{name: "log line", text: "10:32 GET /health 200 (3 ms)", out: "10:32 GET /health 200 (3 ms)"},
+		{name: "token", text: "t: " + token + " (new)", out: "t: [REDACTED:github_token] (new)"},
+		{name: "blank"},
+	}
+	model := func(seq []int) string {
+		var b strings.Builder
+		open := false
+		for _, i := range seq {
+			k := kinds[i]
+			if !(open && k.material) {
+				b.WriteString(k.out + "\n")
+			}
+			open = k.begin || open && !k.end
+		}
+		return b.String()
+	}
+
+	e := New(defaults())
+	var checked atomic.Int64
+	var walk func(t *testing.T, seq []int)
+	walk = func(t *testing.T, seq []int) {
+		if len(seq) > 0 {
+			var in strings.Builder
+			for _, i := range seq {
+				in.WriteString(kinds[i].text + "\n")
+			}
+			checked.Add(1)
+			if got, want := redact(t, e, in.String()), model(seq); got != want {
+				var names []string
+				for _, i := range seq {
+					names = append(names, kinds[i].name)
+				}
+				t.Fatalf("%s\n got %q\nwant %q", strings.Join(names, " -> "), got, want)
+			}
+		}
+		if len(seq) == maxLines {
+			return
+		}
+		for i := range kinds {
+			walk(t, append(seq, i))
+		}
+	}
+	t.Cleanup(func() { t.Logf("%d sequences", checked.Load()) })
+	for i := range kinds {
+		t.Run(kinds[i].name, func(t *testing.T) {
+			t.Parallel()
+			walk(t, append(make([]int, 0, maxLines), i))
+		})
+	}
+}
+
+// Keys from one container interleaved with another container's log.
+func TestPrivateKeyInterleavedWithLogs(t *testing.T) {
+	rng := newRand()
+	e := New(defaults())
+	var in strings.Builder
+	in.WriteString("db | -----BEGIN PRIVATE KEY-----\n")
+	var body []string
+	for range 26 {
+		l := b64(rng, 64)
+		body = append(body, l)
+		in.WriteString("web | GET /a/b/c 200\n")
+		in.WriteString("db | " + l + "\n")
+	}
+	out := redact(t, e, in.String())
+	for _, l := range body {
+		if got := leaks(out, l, 5); got != "" {
+			t.Fatalf("shows %q:\n%s", got, out)
+		}
+	}
+	if n := strings.Count(out, "GET /a/b/c 200\n"); n != 26 {
+		t.Errorf("%d of 26 log lines survived", n)
+	}
+}
+
+func TestMentionOfMarkerDoesNotSwallowTheLog(t *testing.T) {
+	e := New(defaults())
+	in := "error: missing -----BEGIN PRIVATE KEY----- header in file\n"
+	want := "error: missing " + label + " header in file\n"
+	for i := range 20 {
+		l := fmt.Sprintf("%d: served /static/js/app/main/index/%d in 3ms\n", i, i)
+		in, want = in+l, want+l
+	}
+	// Soon after a mention this would pass for key material.
+	digest := "sha256: 4c1a7a8d1a4b6e2f0c3d5e7f9a1b3c5d7e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b\n"
+	in, want = in+digest, want+digest
+	if got := redact(t, e, in); got != want {
+		t.Errorf("log changed after a mention:\n%.500s", got)
+	}
+}
+
+func TestPrivateKeyLineBreaks(t *testing.T) {
+	e := New(defaults())
+	for _, brk := range []string{"\n", "\r\n", "\r"} {
+		in := strings.Join([]string{"a", "-----BEGIN PRIVATE KEY-----", b64(newRand(), 64), "Qw==", "-----END PRIVATE KEY-----", "", "b", ""}, brk)
+		want := strings.Join([]string{"a", label, "", "b", ""}, brk)
+		if got := redact(t, e, in); got != want {
+			t.Errorf("%q:\n got %q\nwant %q", brk, got, want)
+		}
+	}
+}
+
+func TestPrivateKeyRuleCanBeDisabled(t *testing.T) {
+	in := "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n"
+	if got := redact(t, New(Options{}), in); got != in {
+		t.Errorf("got %q", got)
+	}
+}
