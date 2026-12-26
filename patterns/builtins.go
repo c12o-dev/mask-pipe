@@ -49,8 +49,8 @@ var Builtins = []Rule{
 		}),
 	{
 		ID: "aws_secret_key", Name: "AWS secret access key or session token", Context: true, SpaceSep: true, MidWord: true,
-		Keywords: []string{"secret_access_key", "secretaccesskey", "secret-access-key", "session_token", "sessiontoken", "security-token", "securitytoken"},
-		Regex:    re(`(?i)(?:secret[_-]?access[_-]?key|(?:aws|amz)?[_-]?(?:session|security)[_-]?token)(?:\\?["'])?\s*[=:>|\s]\s*\\?["']?([A-Za-z0-9/+=%]{40,})`),
+		Keywords: []string{"secret_access_key", "secret access key", "secretaccesskey", "secret-access-key", "session_token", "sessiontoken", "security-token", "securitytoken"},
+		Regex:    re(`(?i)(?:secret[_ -]?access[_ -]?key(?:\s*\[[^\]]*\])?|(?:aws|amz)?[_-]?(?:session|security)[_-]?token)(?:\\?["'])?\s*[=:>|\s]\s*\\?["']?([A-Za-z0-9/+=%]{40,})`),
 		Group:    1,
 		Examples: []string{
 			"AWS_SECRET_ACCESS_KEY=<<{b64:40}>>",
@@ -59,6 +59,7 @@ var Builtins = []Rule{
 			"aws_secret_access_key = <<{b64:40}>>",
 			"AWS_SESSION_TOKEN=<<{b64:300}>>",
 			`"SessionToken": "<<{b64:300}>>"`,
+			"AWS Secret Access Key [None]: <<{b64:40}>>",
 			"<SecretAccessKey><<{b64:40}>></SecretAccessKey>", "|  SecretAccessKey  |  <<{b64:40}>>  |", "set -gx AWS_SECRET_ACCESS_KEY <<{b64:40}>>",
 			"https://b.s3.amazonaws.com/o?X-Amz-Security-Token=<<{an:120}>>&X-Amz-Date=1",
 		},
@@ -253,7 +254,7 @@ var Builtins = []Rule{
 		Source:      "https://www.rfc-editor.org/rfc/rfc7519", Verified: checked,
 	},
 	{
-		ID: "encoded_private_key", Name: "Base64-encoded private key", Keywords: []string{"LS0tLS1CRUdJTi"}, Find: findEncodedPrivateKey,
+		ID: "encoded_private_key", Name: "Base64-encoded private key", Keywords: []string{"LS0tLS1CRUdJTi"}, Find: FindEncodedPrivateKey,
 		Examples: []string{
 			"  tls.key: <<LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQo{an:400}>>", "key=<<LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCk{an:400}>>",
 			`"k":"<<LS0tLS1CRUdJTiBPUEVOU1NIIFBSSVZBVEUgS0VZLS0tLS0K{an:400}>>"`, "<<LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0t{an:200}==>>",
@@ -265,6 +266,15 @@ var Builtins = []Rule{
 		Source: "https://kubernetes.io/docs/concepts/configuration/secret/", Verified: checked,
 	},
 	{
+		ID: "docker_auth", Name: "Docker registry login", Keywords: []string{`"auth`}, Find: findDockerAuth, MidWord: true, Context: true,
+		Examples: []string{
+			`"auth": "<<am86aHVudGVyMnB3OTk=>>"`, `{"auths":{"r.io":{"auth":"<<am86aHVudGVyMnB3OTk=>>"}}}`, `	"auth": "<<dTpw{b64:20}>>"`, `{\"auth\":\"<<dTpw{b64:20}>>\"}`, `"auth" : "<<dTpw{b64:40}>>",`,
+		},
+		NonExamples: []string{`"auth": "bearer"`, `"auth": "enabled1"`, `"auth": true`, `"auth": "{hex:7}"`, `"authority": "am86aHVudGVyMnB3OTk="`},
+		Source:      "https://docs.docker.com/reference/cli/docker/login/", Verified: checked,
+	},
+	prefixed("encoded_docker_config", "Base64-encoded Docker config", `eyJhdXRocyI6[A-Za-z0-9+/=]{16,}`, "eyJhdXRocyI6{an:80}", "https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/", "eyJhdXRocyI6"),
+	{
 		ID: "db_url_password", Name: "Password in a URL", Keywords: []string{"://"}, Find: findURLPassword, MidWord: true,
 		Examples: []string{
 			"DATABASE_URL=postgres://app:<<{an:24}>>@db:5432/x", "redis://:<<{an:24}>>@cache:6379/0", "postgres://app:<<pa/{an:12}>>@db:5432/x",
@@ -272,7 +282,7 @@ var Builtins = []Rule{
 		},
 		NonExamples: []string{
 			"http://localhost:4873/@types/node", "https://example.com/a:b@c", "http://127.0.0.1:8080", "postgres://app:${DB_PASS}@db/x", "ssh://git@github.com:22/x",
-			"http://[::1]:80/@x", "https://user:<password>@host/", "https://medium.com/@user",
+			"http://[::1]:80/@x", "docker://alpine:3.20@sha256:{hex:64}", "https://user:<password>@host/", "https://medium.com/@user",
 		},
 		Source: "https://www.rfc-editor.org/rfc/rfc3986#section-3.2.1", Verified: checked,
 	},
@@ -290,10 +300,11 @@ var Builtins = []Rule{
 		Source: "https://www.rfc-editor.org/rfc/rfc9110#name-authorization", Verified: checked,
 	},
 	{
-		ID: "cookie_header", Name: "Cookie header", Context: true, Keywords: []string{"cookie:"},
-		Regex: re(`(?i)cookie:\s*([^\s=;,"'(){}]+=[^\r\n"']{8,})`), Group: 1,
+		ID: "cookie_header", Name: "Cookie header", Context: true, Keywords: []string{"cookie"},
+		Regex: re(`(?i)cookie(?:["']?:|["']\s*=>)\s*["']?([^\s=;,"'(){}]+=[^\r\n"']{8,})`), Group: 1,
 		Examples: []string{
 			"Cookie: <<sid={an:32}; theme=dark>>", "< set-cookie: <<session={an:32}; Path=/; HttpOnly>>", "curl -H 'Cookie: <<a={an:20}>>'", "Set-Cookie: <<id={an:20}>>", "> Cookie: <<_gitlab_session={hex:32}>>",
+			"  cookie: '<<sid={an:20}; theme=dark>>',", `"cookie": "<<sid={an:20}>>"`,
 		},
 		NonExamples: []string{"Cookie: none", "cookie: true", "Set-Cookie:", "the cookie: a story", "cookie: a=b"},
 		Source:      "https://www.rfc-editor.org/rfc/rfc6265", Verified: checked,
@@ -314,6 +325,8 @@ var Builtins = []Rule{
 			"DB_PASSWORD=<<{an:20}>>", "      POSTGRES_PASSWORD: <<{an:19}7>>", `  password: <<{an:31}7>>`, `"api_key": "<<{an:31}7>>"`, `REDIS_PASSWORD="<<{an:3}7 {an:9}>>"`,
 			`"Env": ["POSTGRES_PASSWORD=<<{an:12}>>", "PATH=/bin"]`, "mysqldump --password=<<{an:11}7>> db", "tool --api-token <<{an:19}7>> run", "Server=x;Password=<<{an:11}7>>;Database=y",
 			"https://x.test/cb?access_token=<<{an:19}7>>&state=1", `{\"client_secret\":\"<<{an:19}7>>\"}`, "SECRET_KEY_BASE_TOKEN=<<{hex:64}>>", "PrivateKey = <<{an:42}7=>>", "x-api-key: <<{an:19}7>>",
+			"MYSQL_ROOT_PASSWORD: <<kJ8(vT2{an:3}>>", "spring.datasource.password=<<kJ8|vT2{an:3}>>", "password: <<kJ8;vT2{an:3}>>", "password: <<kJ8vT2'{an:3}>>", "password: <<kJ8<vT>2{an:3}>>", "password: [<<kJ8vT2{an:3}>>", `"password": "<<<kJ8vT2{an:3}>>"`,
+			"api_token: <<kJ8!vT2$q?9zLm{an:3}>>", "machine h.example.com login jo password <<{an:10}>>", "password=<<{an:9}7>>; path=/",
 			"DB_PASS=<<{an:14}>>", "Server=db;Uid=sa;Pwd=<<{an:13}7>>;", "APP_SECRETS=<<{an:20}>>", "JWT_SECRET_VALUE=<<{an:20}>>", "API_KEY_V2=<<{an:20}>>",
 			"password: <<correcthorsebattery>>", `{"password":"<<S3cr3t P@ss w0rd>>"}`, "spring.datasource.password=<<Abc$def{d:2}>>", "password: <<48{d:4}>>", "  password: <<aHVudGVy>>",
 			"DB_PASSWORD=<<(aB3{an:6})>>", "DB_PASSWORD=<</aB3/{an:5}>>", "DB_PASSWORD=<<correct horse battery staple>>", "password=<<abcDEF12&ghi{an:5}>>", "<password><<{an:11}7>></password>",
@@ -325,6 +338,8 @@ var Builtins = []Rule{
 			"secret = os.environ['SECRET']", `"password": "Enter your password"`, "SyntaxError: unexpected token: foo1234567", "std::token::value1234", "if (password == hunter2x) {", "token: response.data.token",
 			"class TokenFactory: SomeFactoryClass", "api_key: str", "key: value12345", "private_key: Ed25519PrivateKey", "this.secret=this.key=K1234", "TIOC_TOKEN = 0x3f879678", "existingSecret: my-db-creds-v2", "secret: my-app-tls-2024", "invalid credentials: user42@example.com",
 			`{"name":"LOG_LEVEL","value":"debug123456"}`, "cat password | base64", "compass: north123456", "[sudo] password for jo:", "MAX_TOKENS=4096",
+			`"ARN": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCd1f"`, "password: string | null;", "password: Optional[str]", "password: String(255),", "password: getPassword(),", "this.password=null;let z", "password=self.password)",
+			"password: { type: String }", "password: z.string().min(8)", "password=args.password2,",
 			"--- PASS: TestVet/0 (0.13s)", "    --- PASS: TestAddr/ipv4-in-ipv6 (0.00s)", "this._password=s._password;break", "this.token=null;let z=1", "f.pass = &emptyPass", `token = "X-Fake-Connection-Token"`, "groupname:password:GID:user_list", `errorKey: "TokenResponseFactory"`,
 		},
 		Source: "docs/specs/002-pattern-library.md", Verified: checked,

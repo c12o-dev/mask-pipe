@@ -3,6 +3,8 @@ package engine
 import (
 	"bytes"
 	"regexp"
+
+	"github.com/c12o-dev/mask-pipe/patterns"
 )
 
 // Private keys span lines, so they need state. The rule is to fail closed: from
@@ -47,10 +49,26 @@ type keyState struct {
 	tail   string // start of what follows it, such as `\n","stream":`
 	width  int    // length of the key's lines; 0 before the first
 	last   bool   // a shorter line has ended the key
+
+	sure    bool // a line looked like key material and not like, say, a path
+	encoded bool // the first line of a wrapped base64 encoding was just seen
 }
 
 func (k *keyState) begin(prefix int, tail []byte) {
 	*k = keyState{active: true, prefix: prefix, tail: tailOf(tail)}
+}
+
+// beginEncoded recognises the first line of "base64 key.pem", which wraps its
+// output. An encoding on a single line is longer and needs no state.
+func (k *keyState) beginEncoded(plain []byte) {
+	if !bytes.Contains(plain, []byte("LS0tLS1CRUdJTi")) {
+		return
+	}
+	patterns.FindEncodedPrivateKey(plain, func(start, end int) {
+		if n := end - start; n >= 60 && n <= 200 && n%4 == 0 && end == len(bytes.TrimRight(plain, decoration)) {
+			*k = keyState{active: true, prefix: start, width: n, sure: true, encoded: true}
+		}
+	})
 }
 
 func tailOf(b []byte) string {
@@ -80,6 +98,9 @@ func (k *keyState) body(plain []byte) (runs [][2]int, whole bool) {
 		if n <= 0 {
 			continue
 		}
+		if isHash(plain[start:m[1]]) {
+			continue
+		}
 		if lead := bytes.TrimLeft(trimmed[:start], " \t\"'`+-|>#*"); len(lead) == 0 && end == len(trimmed) {
 			// The line holds nothing else.
 			fits := k.width >= shortRun && !k.last && n <= k.width
@@ -87,15 +108,21 @@ func (k *keyState) body(plain []byte) (runs [][2]int, whole bool) {
 			if !expected && !fits && k.width > 0 && n < shortRun {
 				break // the last line has been, or this never was a key
 			}
+			k.sure = k.sure || hasAllClasses(plain[start:end])
 			k.next(start, n, nil)
-			if expected {
+			if expected && k.sure {
 				return nil, true
 			}
 			return [][2]int{{start, end}}, false
 		}
+		// Line numbers and timestamps in front of the key can change width.
+		if drift := start - k.prefix; end == len(trimmed) && !k.last && k.width >= longRun &&
+			(n == k.width || n < k.width && n >= shortRun && drift >= -12 && drift <= 12 || n < k.width && (drift == 1 || drift == -1)) {
+			k.prefix = start
+		}
 		inPlace := start == k.prefix && !k.last &&
 			(end == len(trimmed) || k.tail != "" && tailOf(plain[m[1]:]) == k.tail)
-		if inPlace && end == len(trimmed) && k.width >= shortRun && n <= k.width {
+		if inPlace && k.sure && end == len(trimmed) && k.width >= shortRun && n <= k.width {
 			k.next(start, n, nil)
 			return nil, true
 		}
@@ -111,6 +138,21 @@ func (k *keyState) body(plain []byte) (runs [][2]int, whole bool) {
 		k.miss()
 	}
 	return runs, false
+}
+
+// isHash reports whether v is a hexadecimal digest, such as a commit. A line
+// of base64 consists of these characters once in 10^19.
+func isHash(v []byte) bool {
+	for _, c := range v {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return len(v) >= 32
+}
+
+func hasAllClasses(v []byte) bool {
+	return bytes.ContainsAny(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") && bytes.ContainsAny(v, "abcdefghijklmnopqrstuvwxyz") && bytes.ContainsAny(v, "0123456789")
 }
 
 // next records a line of the key.
@@ -154,8 +196,15 @@ func inlineBody(rest []byte) int {
 // edits finds key material in one line. whole means that the entire line is
 // material and disappears together with its line break.
 func (k *keyState) edits(plain []byte, at []int) (spans []span, whole bool) {
+	if !k.active {
+		k.beginEncoded(plain)
+	}
 	if !k.active && !bytes.Contains(plain, []byte("BEGIN")) && !bytes.Contains(plain, []byte("Private-Lines")) {
 		return nil, false
+	}
+	if k.active && k.encoded {
+		k.encoded = false
+		return nil, false // the first line is redacted by its own rule
 	}
 	add := func(start, end, rule int) {
 		s, e := rawSpan(at, start, end)

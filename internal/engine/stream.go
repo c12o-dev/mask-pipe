@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"io"
+	"regexp"
 
 	"github.com/c12o-dev/mask-pipe/patterns"
 )
@@ -278,12 +279,18 @@ func (e *Engine) holdFrom(line []byte) int {
 	return hold
 }
 
+// listGap leads from a label to its value in ["--password","..."].
+var listGap = regexp.MustCompile(`^[\w\-]*\\?["'],\s*\\?["']`)
+
 // afterLabel returns where the value behind a label begins, given a position
 // within the label, or len(line) if it has not arrived. Without spaceSep it
 // returns -1 when the label is followed by a space and then by no separator,
 // because then it is only a word.
 func afterLabel(line []byte, i int, spaceSep bool) int {
 	const separators = ":=>|"
+	if m := listGap.FindIndex(line[i:]); m != nil {
+		return i + m[1]
+	}
 	for i < len(line) && line[i] != ' ' && line[i] != '\t' && bytes.IndexByte([]byte(separators), line[i]) < 0 {
 		i++
 	}

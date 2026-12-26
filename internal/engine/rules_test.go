@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"hash/fnv"
+	"math/rand/v2"
 	"strings"
 	"testing"
 
@@ -85,11 +87,14 @@ func TestNonExamplesAreUntouched(t *testing.T) {
 // Every built-in example, with the input stopping at every possible byte for
 // long enough that the unfinished line is shown.
 func TestPausesNeverRevealASecret(t *testing.T) {
-	rng := newRand()
 	e := New(defaults())
 	for _, r := range patterns.Builtins {
-		for _, tmpl := range r.Examples {
-			line, start, end := patterns.Expand(tmpl, rng)
+		// Several values for each example, independent of the other rules.
+		for i := range 3 * len(r.Examples) {
+			tmpl := r.Examples[i/3]
+			seed := fnv.New64()
+			seed.Write([]byte(tmpl))
+			line, start, end := patterns.Expand(tmpl, rand.New(rand.NewPCG(seed.Sum64(), uint64(i))))
 			secret := line[start:end]
 			body := secret
 			if len(body) > 24 { // skip the public prefix that names the format

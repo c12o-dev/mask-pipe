@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // This file holds the rules that recognise a secret by what surrounds it. They
@@ -165,7 +166,12 @@ func findNamed(line []byte, emit func(int, int)) {
 		i = max(i, next-1)
 	}
 	s.pair()
+	if m := netrc.FindSubmatchIndex(line); m != nil {
+		emit(m[2], m[3])
+	}
 }
+
+var netrc = regexp.MustCompile(`^\s*(?:machine\s+\S+|default)\s.*?\bpassword\s+(\S+)`)
 
 var setCommand = regexp.MustCompile(`(?:^|\s)(?:setx|set -[a-zA-Z]+)\s+$`)
 
@@ -207,7 +213,7 @@ func (s *namedScan) separator(i int) int {
 	}
 	adjacent = adjacent && end == i
 	start := s.nameBefore(end)
-	if start == end || bytes.HasSuffix(bytes.ToLower(line[max(0, start-11):start]), []byte("unexpected ")) {
+	if start == end || c == ':' && at(line, start-1) == ':' || bytes.HasSuffix(bytes.ToLower(line[max(0, start-11):start]), []byte("unexpected ")) {
 		return 0
 	}
 	v := skipBlanks(line, value)
@@ -249,12 +255,13 @@ func (s *namedScan) value(start, end, v int, assign bool) int {
 	if line[v] == '[' && v+1 < len(line) && line[v+1] > ' ' && strings.IndexByte("\"'[]", line[v+1]) < 0 {
 		v++ // Go prints headers as Name:[value]
 	}
-	from, to, quoted := valueAt(line, v, start, env)
+	isStrong := classify(name, env) == strong
+	from, to, quoted := valueAt(line, v, start, env, isStrong)
 	if next := s.try(start, end, from, to, quoted, env); next > 0 {
 		// Terraform shows a change as "old" -> "new".
 		rest := line[to:]
 		if m := arrow.FindIndex(rest); m != nil {
-			from, to, quoted = valueAt(line, to+m[1], start, env)
+			from, to, quoted = valueAt(line, to+m[1], start, env, isStrong)
 			if to > from && !placeholder.Match(line[from:to]) {
 				s.emit(from, to)
 				return to
@@ -288,6 +295,15 @@ var (
 	valueField = regexp.MustCompile(`(?i)^[\s{,]*["']?value["']?\s*:\s*`)
 )
 
+// isSecretField also knows headers, which HAR files list by name and value.
+func isSecretField(name []byte) bool {
+	switch strings.ToLower(string(name)) {
+	case "cookie", "set-cookie", "authorization", "proxy-authorization":
+		return true
+	}
+	return classify(name, true) != harmless
+}
+
 func (s *namedScan) pair() {
 	if !bytes.Contains(s.line, []byte("alue")) {
 		return
@@ -301,7 +317,7 @@ func (s *namedScan) pair() {
 		if c := at(s.line, next-1); c == '"' || c == '\'' {
 			next-- // it opens the next field
 		}
-		if classify(s.line[pos+m[2]:pos+m[3]], true) != harmless {
+		if isSecretField(s.line[pos+m[2] : pos+m[3]]) {
 			if from, to := ValueField(s.line[next:]); to > from {
 				s.emit(next+from, next+to)
 			}
@@ -317,7 +333,7 @@ func NamesSecret(line []byte) bool {
 		return false
 	}
 	m := nameField.FindSubmatchIndex(line)
-	return m != nil && len(bytes.TrimSpace(line[m[1]:])) == 0 && classify(line[m[2]:m[3]], true) != harmless
+	return m != nil && len(bytes.TrimSpace(line[m[1]:])) == 0 && isSecretField(line[m[2]:m[3]])
 }
 
 // ValueField returns the extent of the value if the line starts with a value
@@ -327,7 +343,7 @@ func ValueField(line []byte) (start, end int) {
 	if m == nil {
 		return 0, 0
 	}
-	from, to, _ := valueAt(line, m[1], 0, false)
+	from, to, _ := valueAt(line, m[1], 0, false, true)
 	if to <= from || placeholder.Match(line[from:to]) {
 		return 0, 0
 	}
@@ -337,11 +353,13 @@ func ValueField(line []byte) (start, end int) {
 var (
 	envName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 	// moreFields follows a delimiter that really ends the value.
-	moreFields = regexp.MustCompile(`^[,&}\])>]*(?:\s|$|["']|[\w.\-]+["']?\s*[=:])`)
+	moreFields = regexp.MustCompile("^(?:</|[;,&}\\])>\"'`]+(?:\\s|$|[;,&]?[\\w.\\-]+[\"']?\\s*[=:]))")
 	commandEnd = regexp.MustCompile(`^\s+(?:[A-Z_][A-Z0-9_]*=|\.{0,2}/|&&|\|)`)
 
-	placeholder = regexp.MustCompile(`(?i)^(?:\$\{.*|\$\(.*|\$[A-Z_][A-Z0-9_]*|%[A-Z_]+%|<.*|\{\{.*|%\(?\w*\)?[sdvq]|\[.*|\*+|x+|\.+|…|-+|_+|#+|` +
-		`true|false|yes|no|on|off|null|nil|none|undefined|unset|empty|string|str|text|required|optional|redacted|hidden|masked|\([a-z ]*\))$`)
+	placeholder = regexp.MustCompile(`(?i)^(?:\$\{.*|\$\(.*|\$[A-Z_][A-Z0-9_]*|%[A-Z_]+%|<[a-z _\-]*>?|\{\{.*|%\(?\w*\)?[sdvq]|\[[a-z _\-]*\]?|\*+|x+|\.+|…|-+|_+|#+|` +
+		`true|false|yes|no|on|off|null|nil|none|undefined|unset|empty|string|str|text|required|optional|redacted|hidden|masked|\([a-z ]*\)|\[REDACTED.*)[;,]?$`)
+	// codeLike is a call, an index or a generic type: getPassword(), str[8].
+	codeLike   = regexp.MustCompile(`^&?!*[A-Za-z_][A-Za-z_.:]*(?:\(.*\)|\[.*\]|<.*>|\{.*\})[^\s\w]*$|[A-Za-z_]{4,}[(\[]["')\]]|^[A-Za-z_.]+\($|[A-Za-z_]{5,}\.[a-z_]+\(`)
 	pathLike   = regexp.MustCompile(`^(?:(?:~|\.{1,2})/|/(?:run|var|etc|home|Users|tmp|mnt|opt|usr|secrets?|app|srv|root|private|workspace|proc|dev|data|config|vault|keys?|certs?)/)[\w.@/\-]+$`)
 	urlLike    = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://`)
 	emailLike  = regexp.MustCompile(`^[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+$`)
@@ -349,7 +367,7 @@ var (
 	// kebabName is a resource name such as my-app-tls-2024.
 	kebabName  = regexp.MustCompile(`^[a-z]+(?:-(?:[a-z]+|v?[0-9]{1,4}))+$`)
 	digitsOnly = regexp.MustCompile(`^[0-9.,:/-]+$`)
-	lettersEtc = regexp.MustCompile(`^[A-Za-z_.:\-]+$`)
+	lettersEtc = regexp.MustCompile("^[A-Za-z_.:|&?!<>()\\[\\]{};,=/*+\\-]+$")
 	camelCase  = regexp.MustCompile(`^[a-z]*(?:[A-Z]{1,5}[a-z]{2,})*[A-Z]{0,5}$`)
 	smallHex   = regexp.MustCompile(`^-?0x[0-9A-Fa-f]{1,8}$`)
 )
@@ -357,7 +375,7 @@ var (
 // valueAt returns the extent of the value starting at i. env marks a shell-style
 // NAME=value, whose value runs to the next space, or to the closing quote if
 // the whole assignment is inside quotes, as in "NAME=value".
-func valueAt(line []byte, i, nameStart int, env bool) (start, end int, quoted bool) {
+func valueAt(line []byte, i, nameStart int, env, isStrong bool) (start, end int, quoted bool) {
 	if i >= len(line) {
 		return i, i, false
 	}
@@ -368,18 +386,23 @@ func valueAt(line []byte, i, nameStart int, env bool) (start, end int, quoted bo
 	}
 	if c := at(line, q); c == '"' || c == '\'' || c == '`' {
 		start = q + 1
-		for j := start; j < len(line); j++ {
+	quotedValue:
+		for j := start; ; j++ {
 			switch {
+			case j >= len(line):
+				return start, len(line), true
 			case line[j] == '\\' && j+1 < len(line):
 				if slashes > 0 && line[j+1] == c {
 					return start, j, true
 				}
 				j++
 			case line[j] == c:
+				if isStrong && slashes == 0 && isWordByte(at(line, j+1)) {
+					break quotedValue // the quote is part of the password
+				}
 				return start, j, true
 			}
 		}
-		return start, len(line), true
 	}
 	if env && nameStart > 0 {
 		if c := line[nameStart-1]; c == '"' || c == '\'' {
@@ -395,11 +418,16 @@ func valueAt(line []byte, i, nameStart int, env bool) (start, end int, quoted bo
 		if env {
 			continue
 		}
+		// Generated passwords contain any of these, so for a strong name
+		// they end the value only if something else visibly begins.
 		c := line[end]
-		if strings.IndexByte("\"'`<;", c) >= 0 {
+		if strings.IndexByte("\"'`<;", c) >= 0 && !isStrong {
 			break
 		}
-		if strings.IndexByte(",&}])>", c) >= 0 && moreFields.Match(line[end:min(len(line), end+64)]) {
+		if closes(line[i:end], c) {
+			continue // String(255), not String(255
+		}
+		if strings.IndexByte("\"'`<;,&}])>", c) >= 0 && moreFields.Match(line[end:min(len(line), end+64)]) {
 			break
 		}
 	}
@@ -417,42 +445,88 @@ func plausible(v []byte, k strength, quoted, env bool) bool {
 	if env {
 		return len(v) >= 4 && !(k == weak && pure && len(v) < 8)
 	}
-	if v[0] == ':' || v[0] == '=' || v[0] == '&' || urlLike.Match(v) || smallHex.Match(v) {
+	if urlLike.Match(v) || smallHex.Match(v) {
+		return false
+	}
+	if !codeLike.Match(v) && mixed(v) {
+		return true
+	}
+	if !quoted && strings.IndexByte(":=&", v[0]) >= 0 {
 		return false
 	}
 	if bytes.ContainsAny(v, " \t") {
 		// A short phrase with digits or symbols, not a sentence.
 		return k == strong && quoted && len(bytes.Fields(v)) <= 4 && !lettersEtc.Match(bytes.ReplaceAll(v, []byte(" "), nil)) && !bytes.ContainsAny(v, "(){}")
 	}
+	if !quoted && codeLike.Match(v) {
+		return false
+	}
+	words := lettersEtc.Match(v) // nothing that needs a password generator
 	if k == strong {
 		switch {
 		case pure:
 			return len(v) >= 8 || len(v) >= 4 && !bytes.ContainsAny(v, ".,:/-")
-		case len(v) < 6 || dottedName.Match(v):
+		case len(v) < 6 || !quoted && dottedName.Match(v):
 			return false
-		case !quoted && (bytes.ContainsAny(v, "(){}[]<>\\|") || bytes.Contains(v, []byte("$("))):
-			return false
-		case lettersEtc.Match(v):
-			return looksRandom(v) || len(v) >= 16 && !bytes.ContainsAny(v, "_.:-") && bytes.Equal(v, bytes.ToLower(v))
+		case words:
+			return looksRandom(v) || len(v) >= 16 && isLowerLetters(v)
 		}
 		return true
 	}
 	switch {
 	case len(v) < 8 || pure || dottedName.Match(v) || kebabName.Match(v) || emailLike.Match(v):
 		return false
-	case lettersEtc.Match(v):
+	case words:
 		return len(v) >= 12 && looksRandom(v)
 	case quoted:
 		return true
 	case bytes.ContainsAny(v, "(){}[]<>$\\|!?") || bytes.IndexByte(bytes.TrimRight(v, "="), '=') >= 0:
-		return false // code
+		// Mostly code. A random value mixes digits and both cases.
+		return len(v) >= 12 && bytes.ContainsAny(v, "0123456789") && looksRandom(v)
 	}
 	return classify(v, false) == harmless // "token = otherToken"
 }
 
+func isLowerLetters(v []byte) bool {
+	for _, c := range v {
+		if c < 'a' || c > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
+// mixed recognises what password generators make: capitals, small letters,
+// digits and symbols that keep alternating.
+func mixed(v []byte) bool {
+	if len(v) < 12 || len(v) > 128 {
+		return false
+	}
+	var seen [5]bool
+	last, changes := 0, 0
+	for _, c := range v {
+		class := 4
+		switch {
+		case c == ' ' || c == '\t':
+			return false
+		case c >= 'a' && c <= 'z':
+			class = 1
+		case c >= 'A' && c <= 'Z':
+			class = 2
+		case c >= '0' && c <= '9':
+			class = 3
+		}
+		if class != last {
+			changes++
+		}
+		seen[class], last = true, class
+	}
+	return seen[1] && seen[2] && seen[3] && changes*20 >= len(v)*9
+}
+
 // looksRandom separates random letters from words and identifiers.
 func looksRandom(v []byte) bool {
-	for _, part := range bytes.FieldsFunc(v, func(r rune) bool { return strings.ContainsRune("_.:-", r) }) {
+	for _, part := range bytes.FieldsFunc(v, func(r rune) bool { return !unicode.IsLetter(r) }) {
 		if !bytes.Equal(part, bytes.ToLower(part)) && !bytes.Equal(part, bytes.ToUpper(part)) && !camelCase.Match(part) {
 			return true
 		}
@@ -521,6 +595,9 @@ func findURLPassword(line []byte, emit func(int, int)) {
 			end = lastAt // the password contains an unescaped "/", "?" or "#"
 		}
 		pos = authority
+		if bytes.HasPrefix(line[min(end+1, tokenEnd):tokenEnd], []byte("sha256:")) {
+			continue // an image: docker://alpine:3.20@sha256:...
+		}
 		if end > start && end+1 < tokenEnd && !placeholder.Match(line[start:end]) {
 			emit(start, end)
 			pos = max(pos, end)
@@ -572,10 +649,10 @@ func findAWSNearKeyID(line []byte, emit func(int, int)) {
 
 var pemBase64Prefix = []byte("LS0tLS1CRUdJTi")
 
-// findEncodedPrivateKey finds a base64-encoded PEM private key, the form
+// FindEncodedPrivateKey finds a base64-encoded PEM private key, the form
 // Kubernetes Secrets use. Certificates share the prefix, so it decodes enough
 // to read the block type.
-func findEncodedPrivateKey(line []byte, emit func(int, int)) {
+func FindEncodedPrivateKey(line []byte, emit func(int, int)) {
 	for pos := 0; ; {
 		n := bytes.Index(line[pos:], pemBase64Prefix)
 		if n < 0 {
@@ -602,4 +679,27 @@ func findEncodedPrivateKey(line []byte, emit func(int, int)) {
 
 func isBase64(c byte) bool {
 	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '+' || c == '/' || c == '='
+}
+
+var dockerAuth = regexp.MustCompile(`"auth\\?"\s*:\s*\\?"([A-Za-z0-9+/]{8,}={0,2})\\?"`)
+
+// findDockerAuth finds registry logins in Docker's config.json, which are the
+// base64 of "user:password".
+func findDockerAuth(line []byte, emit func(int, int)) {
+	for _, m := range dockerAuth.FindAllSubmatchIndex(line, -1) {
+		v, err := base64.StdEncoding.DecodeString(string(line[m[2]:m[3]]))
+		if err == nil && bytes.IndexByte(v, ':') > 0 {
+			emit(m[2], m[3])
+		}
+	}
+}
+
+// closes reports whether c is the closing bracket of one opened in v.
+func closes(v []byte, c byte) bool {
+	i := strings.IndexByte(")]}>", c)
+	return i >= 0 && bytes.Count(v, []byte{"([{<"[i]}) > bytes.Count(v, []byte{c})
+}
+
+func isWordByte(c byte) bool {
+	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
 }
