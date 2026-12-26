@@ -25,6 +25,12 @@ func TestStream(t *testing.T) {
 		{"coloured in the middle", "\x1b[33m" + gh[:9] + "\x1b[1m" + gh[9:] + "\x1b[0m.", "\x1b[33m[REDACTED:github_token]\x1b[1m\x1b[0m."},
 		{"hyperlink target", "\x1b]8;;https://u:p4ssw0rd9@h/\x1b\\text", "\x1b]8;;https://u:[REDACTED:db_url_password]@h/\x1b\\text"},
 		{"most specific rule names an overlap", "GITHUB_TOKEN=" + gh, "GITHUB_TOKEN=[REDACTED:github_token]"},
+		{"terraform change", `~ password = "aB3dE5fG7hJ9" -> "zY8xW6vU4tS2"`, `~ password = "[REDACTED:named_secret]" -> "[REDACTED:named_secret]"`},
+		{"tput sgr0", "\x1b[1mDB_PASSWORD\x1b(B\x1b[m=aB3dE5fG7hJ9", "\x1b[1mDB_PASSWORD\x1b(B\x1b[m=[REDACTED:named_secret]"},
+		{"colour written out in JSON", `{"log":"\u001b[32mDB_PASSWORD\u001b[0m=aB3dE5fG7hJ9"}`, `{"log":"\u001b[32mDB_PASSWORD\u001b[0m=[REDACTED:named_secret]"}`},
+		{"Kubernetes env", "- name: DB_PASSWORD\n  value: aB3dE5fG7hJ9kL\n- name: LOG\n  value: aB3dE5fG7hJ9kL\n", "- name: DB_PASSWORD\n  value: [REDACTED:named_secret]\n- name: LOG\n  value: aB3dE5fG7hJ9kL\n"},
+		{"ECS env, indented", "{\n \"name\": \"DB_PASSWORD\",\r\n \"value\": \"abc\"\r\n}", "{\n \"name\": \"DB_PASSWORD\",\r\n \"value\": \"[REDACTED:named_secret]\"\r\n}"},
+		{"Kubernetes reference", "- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef:\n", "- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef:\n"},
 		{"progress bar", "10%\r20%\r", "10%\r20%\r"},
 		{"not UTF-8", "\xff\xfe " + gh + "\x00\n", "\xff\xfe [REDACTED:github_token]\x00\n"},
 	}
@@ -59,7 +65,7 @@ func TestDisplay(t *testing.T) {
 		{"custom replacement and anchors", Display{}, "to corp.example", "to <host>"},
 		{"dry run", Display{DryRun: true}, "a " + gh, "a [MATCH:github_token]" + gh + "[/MATCH]"},
 		{"dry run in colour", Display{DryRun: true, Color: true}, "a " + gh, "a \x1b[31m" + gh + "\x1b[0m"},
-		{"private keys never show a tail", Display{ShowTail: 4}, "-----BEGIN PRIVATE KEY-----" + gh, label},
+		{"private keys never show a tail", Display{ShowTail: 4}, "-----BEGIN PRIVATE KEY-----" + gh[4:], label},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -109,7 +115,7 @@ func TestKnownValues(t *testing.T) {
 
 func TestPromptAppearsWithoutNewline(t *testing.T) {
 	e := New(defaults())
-	for _, prompt := range []string{"Continue? [y/N] ", "Password: ", "Enter name:", "Uploading 45%", "$ "} {
+	for _, prompt := range []string{"Continue? [y/N] ", "Password: ", "Enter name:", "[sudo] password for bob: ", "Uploading 45%", "$ "} {
 		var out bytes.Buffer
 		s := e.NewStream(&out)
 		s.Write([]byte(prompt))
@@ -120,6 +126,27 @@ func TestPromptAppearsWithoutNewline(t *testing.T) {
 		if out.String() != prompt {
 			t.Errorf("%q: shows %q after a pause", prompt, out.String())
 		}
+	}
+}
+
+func TestCustomRulesAndPrompts(t *testing.T) {
+	o := defaults()
+	o.Custom = []Custom{{Name: "x", Regex: regexp.MustCompile(`corp-[a-z0-9]{8}`), Replacement: "<corp>"}}
+	if got := redactIdle(t, New(o), "api_key: corp-abcd", "ef12 Go? ", "y"); got != "api_key: <corp> Go? y" {
+		t.Errorf("got %q", got)
+	}
+	var out bytes.Buffer
+	s := New(o).NewStream(&out)
+	s.Write([]byte("Continue? [y/N] "))
+	if s.Idle(); out.String() != "Continue? [y/N] " {
+		t.Errorf("prompt: %q", out.String())
+	}
+}
+
+func TestOverlappingMatchesHideTheirUnion(t *testing.T) {
+	o := Options{Custom: []Custom{{Name: "a", Regex: regexp.MustCompile(`abcd`)}, {Name: "b", Regex: regexp.MustCompile(`cdef`)}}}
+	if got := redact(t, New(o), "-abcdef-"); got != "-[REDACTED:custom:a]-" {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -204,6 +231,28 @@ func TestPumpShowsPromptWhileInputIsOpen(t *testing.T) {
 type writerFunc func([]byte)
 
 func (f writerFunc) Write(p []byte) (int, error) { f(p); return len(p), nil }
+
+// A crafted line must not freeze the viewer. The limit is generous; quadratic
+// behaviour takes minutes on this much input.
+func TestCraftedLinesAreNotSlow(t *testing.T) {
+	size, limit := 1<<19, 6*time.Second
+	if testing.Short() {
+		size, limit = 1<<15, 1500*time.Millisecond
+	}
+	for _, unit := range []string{
+		"xghs_", "TOKEN=${", "TOKEN=abc ", "-----BEGIN PRIVATE KEY-----", "x://u:p/", "http://h:8080/a,", `password="a b `, "--password ", "password:", "a@b://",
+		`{"key":"name","path":"/x","url":"http://h:80/a"},`, `{"name":"DB_PASSWORD",`, "eyJabcdefghijk.", "AKIA", "authorization: basic ", "curl -u ", "\x1b[", "cookie:a=", "|", "Bearer ", "\\u001b[", "<password>",
+	} {
+		in := strings.Repeat(unit, size/len(unit))
+		start := time.Now()
+		redactIdle(t, New(defaults()), in[:size/3], in[size/3:size/2], in[size/2:])
+		if d := time.Since(start); d > limit {
+			t.Errorf("%q repeated to %d KB takes %v", unit, size>>10, d)
+		} else {
+			t.Logf("%-50q %v", unit, d.Round(time.Millisecond))
+		}
+	}
+}
 
 // --- Properties that must hold for any input ---
 

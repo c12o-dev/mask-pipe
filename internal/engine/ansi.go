@@ -7,10 +7,11 @@ import (
 
 const esc = 0x1b
 
-// escapeRe matches CSI, OSC (including hyperlinks) and two-byte escapes, and
-// also one that the end of the input cuts short.
+// escapeRe matches CSI, OSC (including hyperlinks), charset and two-byte
+// escapes, colours written out as in "\\u001b[32m", and also an escape that the
+// end of the input cuts short.
 var (
-	escapeRe = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\^_a-z=>78]|\[[0-?]*[ -/]*$|\][^\x07\x1b]*$|$)`)
+	escapeRe = regexp.MustCompile(`\\+(?:u001[bB]|x1[bB]|033|e)\[[0-9;]*m|\x1b(?:\[[0-?]*[ -/]*[@-~]|[ -/]+[0-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\^_a-z=>78]|\[[0-?]*[ -/]*$|[ -/]+$|\][^\x07\x1b]*$|$)`)
 	colorRe  = regexp.MustCompile(`\x1b\[[0-9;:]*m`)
 )
 
@@ -18,7 +19,7 @@ var (
 // still matches. at[i] is the raw offset of plain[i], with one extra entry for
 // the end. It returns raw itself and a nil map when there is nothing to strip.
 func plainText(raw []byte) (plain []byte, at []int) {
-	if bytes.IndexByte(raw, esc) < 0 {
+	if bytes.IndexByte(raw, esc) < 0 && (bytes.IndexByte(raw, '\\') < 0 || !escapeRe.Match(raw)) {
 		return raw, nil
 	}
 	plain = make([]byte, 0, len(raw))

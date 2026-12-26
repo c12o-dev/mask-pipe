@@ -4,62 +4,86 @@ import (
 	"bytes"
 	"encoding/base64"
 	"regexp"
-	"slices"
 	"strings"
 )
 
-// This file holds the rules that recognise a secret by the label in front of
-// it. They have no distinctive prefix to rely on, so each candidate value also
-// has to look like a value and not like code or prose.
+// This file holds the rules that recognise a secret by what surrounds it. They
+// have no distinctive prefix to rely on, so a candidate also has to look like a
+// value and not like code or prose. Names come in two strengths: "password"
+// hardly ever means anything else and its values are redacted readily, while
+// "token" or "secret" are ordinary words in programs and logs.
 
-var (
-	envName     = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
-	placeholder = regexp.MustCompile(`(?i)^(?:\$\{.*|\$\(.*|\$[A-Z_][A-Z0-9_]*|%[A-Z_]+%|<.*|\{\{.*|%\(?\w*\)?[sdvq]|\[.*|\*+|x+|\.+|…|-+|_+|#+|` +
-		`true|false|yes|no|on|off|null|nil|none|undefined|unset|empty|string|str|text|required|optional|redacted|hidden|masked|\(.*\))$`)
-	pathLike   = regexp.MustCompile(`^(?:~|\.{1,2})?(?:/[A-Za-z0-9_.@-]+){2,}/?$`)
-	urlLike    = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://`)
-	dottedName = regexp.MustCompile(`^[A-Za-z_]\w*(?:(?:\.|->|::)[A-Za-z_]\w*)+$`)
-	digitsOnly = regexp.MustCompile(`^[0-9.,:-]+$`)
-	lettersEtc = regexp.MustCompile(`^[A-Za-z_.:\-]+$`)
-	smallHex   = regexp.MustCompile(`^-?0x[0-9A-Fa-f]{1,8}$`)
+type strength int
+
+const (
+	harmless strength = iota
+	weak
+	strong
 )
 
-// Names are compared in lower case with "_" and "-" removed.
 var (
-	strongNames = []string{"password", "passwd", "passphrase", "passcode", "pwd"}
+	strongNames = []string{"password", "passwd", "passphrase", "passcode", "passwords", "pwd"}
 	weakNames   = []string{
 		"secret", "token", "credential", "credentials", "xamzsignature",
 		"accesskey", "apikey", "privatekey", "encryptionkey", "signingkey", "secretkey", "accountkey", "masterkey", "authkey",
 	}
+	// pluralNames count only in NAME=value form; "tokens: 4096" is a statistic.
+	pluralNames = []string{"secrets", "tokens", "apikeys", "accesskeys"}
 	// nameSuffixes may follow the sensitive word, as in DB_PASSWORD_PROD.
-	nameSuffixes = []string{"prod", "production", "dev", "staging", "test", "live", "old", "new", "base", "b"}
+	// Digits are already gone when they are compared: "base" is from base64.
+	nameSuffixes = map[string]bool{
+		"prod": true, "production": true, "dev": true, "staging": true, "test": true, "live": true,
+		"old": true, "new": true, "base": true, "b": true, "v": true, "value": true,
+	}
 	// Kinds of token that are positions or symbols, not secrets.
-	harmlessTokens = []string{"next", "page", "continuation", "resume", "sort", "cancellation", "cancelation", "stop", "end", "start", "bos", "eos", "pad", "mask", "unk"}
+	harmlessTokens = []string{
+		"next", "page", "continuation", "resume", "sort", "cancellation", "cancelation",
+		"stop", "end", "start", "bos", "eos", "pad", "mask", "unk",
+	}
 )
 
-// classify reports whether a name labels a secret, and whether it is one of the
-// words that hardly ever mean anything else.
-func classify(name []byte) (sensitive, strong bool) {
+// classify tells how strongly a name says that its value is a secret.
+func classify(name []byte, env bool) strength {
+	switch s := string(name); {
+	case s == "PWD" || s == "OLDPWD":
+		return harmless // the shell's working directory
+	case s == "PASS" && !env:
+		return harmless // "--- PASS: TestName"
+	}
 	n := strings.ReplaceAll(strings.ToLower(string(name)), "-", "_")
 	n = strings.TrimRight(n, "0123456789")
-	if i := strings.LastIndexByte(n, '_'); i > 0 && slices.Contains(nameSuffixes, n[i+1:]) {
+	if i := strings.LastIndexByte(n, '_'); i > 0 && nameSuffixes[n[i+1:]] {
 		n = n[:i]
 	}
-	n = strings.ReplaceAll(n, "_", "")
-	if n == "pwd" && !bytes.Contains(name, []byte("p")) || n == "oldpwd" {
-		return false, false // the shell's working directory
+	if n == "pass" || strings.HasSuffix(n, "_pass") || strings.HasSuffix(n, ".pass") || strings.HasSuffix(n, "dbpass") {
+		return strong
 	}
+	n = strings.ReplaceAll(n, "_", "")
 	for _, s := range strongNames {
 		if strings.HasSuffix(n, s) {
-			return true, true
+			return strong
 		}
 	}
 	for _, s := range weakNames {
 		if t, ok := strings.CutSuffix(n, s); ok {
-			return !(s == "token" && slices.ContainsFunc(harmlessTokens, func(h string) bool { return strings.HasSuffix(t, h) })), false
+			if s == "token" {
+				for _, h := range harmlessTokens {
+					if strings.HasSuffix(t, h) {
+						return harmless
+					}
+				}
+			}
+			return weak
 		}
 	}
-	return false, false
+	if env {
+		for _, s := range pluralNames {
+			if strings.HasSuffix(n, s) {
+				return weak
+			}
+		}
+	}
+	return harmless
 }
 
 func isNameChar(c byte) bool {
@@ -68,79 +92,267 @@ func isNameChar(c byte) bool {
 
 func isBlank(c byte) bool { return c == ' ' || c == '\t' }
 
-// findNamed looks at every "=" and ":" and at the name in front of it, and at
-// every "--name value".
+func skipBlanks(line []byte, i int) int {
+	for i < len(line) && isBlank(line[i]) {
+		i++
+	}
+	return i
+}
+
+func skipName(line []byte, i int) int {
+	for i < len(line) && isNameChar(line[i]) {
+		i++
+	}
+	return i
+}
+
+func at(line []byte, i int) byte {
+	if i >= 0 && i < len(line) {
+		return line[i]
+	}
+	return 0
+}
+
+// maxRejects bounds the work on a line crafted to look like countless
+// labels. Beyond it every labelled value counts as a secret.
+const maxRejects = 200
+
+type namedScan struct {
+	line    []byte
+	emit    func(int, int)
+	rejects int
+}
+
+// findNamed looks at every separator and at the name in front of it, and at
+// names that are followed by their value without one.
 func findNamed(line []byte, emit func(int, int)) {
+	s := &namedScan{line: line, emit: emit}
+	table := at(bytes.TrimLeft(line, " \t"), 0) == '|'
 	for i := 0; i < len(line); i++ {
-		c := line[i]
-		if c == '-' && i+2 < len(line) && line[i+1] == '-' && (i == 0 || !isNameChar(line[i-1])) {
-			end := i + 2
-			for end < len(line) && isNameChar(line[end]) {
-				end++
+		next := 0
+		switch line[i] {
+		case '=', ':':
+			next = s.separator(i)
+		case '-':
+			if at(line, i+1) == '-' && !isNameChar(at(line, i-1)) {
+				next = s.flag(i)
 			}
-			if end < len(line) && isBlank(line[end]) {
-				value := end
-				for value < len(line) && isBlank(line[value]) {
-					value++
+		case '>': // <Password>value</Password>
+			start := s.nameBefore(i)
+			if at(line, start-1) == '<' {
+				end := i + 1
+				for end < len(line) && line[end] != '<' {
+					end++
 				}
-				if value < len(line) && line[value] != '-' && line[value] != '=' {
-					i = max(i, emitNamed(line, i+2, end, value, false, emit)-1)
+				if at(line, end+1) == '/' {
+					next = s.try(start, i, i+1, end, true, false)
 				}
 			}
-			continue
-		}
-		if c != '=' && c != ':' {
-			continue
-		}
-		value := i + 1
-		if value < len(line) && (line[value] == '=' || line[value] == ':' || line[value] == '>') {
-			if line[value] == c || c == ':' && line[value] == '>' {
-				i++ // "==" compares and "::" qualifies a name
-				continue
+		case '|':
+			if table {
+				end := s.trimBlanks(i)
+				start := s.nameBefore(end)
+				if v := skipBlanks(line, i+1); start < end {
+					next = s.value(start, end, v, false)
+				}
 			}
-			value++
+		case ' ', '\t': // fish: set -gx NAME value, Windows: setx NAME value
+			start := s.nameBefore(i)
+			if start < i && setsVariable(line[:start]) {
+				next = s.value(start, i, skipBlanks(line, i), true)
+			}
 		}
-		end := i
-		for end > 0 && isBlank(line[end-1]) {
+		i = max(i, next-1)
+	}
+	s.pair()
+}
+
+var setCommand = regexp.MustCompile(`(?:^|\s)(?:setx|set -[a-zA-Z]+)\s+$`)
+
+func setsVariable(before []byte) bool {
+	return len(before) >= 5 && setCommand.Match(before[max(0, len(before)-12):])
+}
+
+func (s *namedScan) nameBefore(end int) int {
+	start := end
+	for start > 0 && isNameChar(s.line[start-1]) {
+		start--
+	}
+	return start
+}
+
+func (s *namedScan) trimBlanks(end int) int {
+	for end > 0 && isBlank(s.line[end-1]) {
+		end--
+	}
+	return end
+}
+
+// separator handles "name=value", "name: value" and their quoted, indexed and
+// "name => value" variants. It returns where to continue, or 0.
+func (s *namedScan) separator(i int) int {
+	line, c, value := s.line, s.line[i], i+1
+	switch n := at(line, value); {
+	case n == c || c == ':' && n == '>':
+		return i + 2 // "==" compares and "::" qualifies a name
+	case n == '=' || n == '>':
+		value++
+	}
+	end := s.trimBlanks(i)
+	adjacent := end == i && value == i+1
+	for _, set := range []string{"]", "\"'`", "\\", "\\"} {
+		if end > 0 && strings.IndexByte(set, line[end-1]) >= 0 {
 			end--
 		}
-		adjacent := end == i && value == i+1
-		for _, set := range []string{"]", "\"'`", "\\"} {
-			if end > 0 && strings.IndexByte(set, line[end-1]) >= 0 {
-				end--
+	}
+	adjacent = adjacent && end == i
+	start := s.nameBefore(end)
+	if start == end || bytes.HasSuffix(bytes.ToLower(line[max(0, start-11):start]), []byte("unexpected ")) {
+		return 0
+	}
+	v := skipBlanks(line, value)
+	return s.value(start, end, v, adjacent && v == value && c == '=')
+}
+
+// flag handles "--name value" and the same as list elements.
+func (s *namedScan) flag(i int) int {
+	line, end := s.line, skipName(s.line, i+2)
+	v := end
+	if c := at(line, v); c == '"' || c == '\'' {
+		v++
+		if at(line, v) == ',' {
+			v++
+		}
+	}
+	if v == end && !isBlank(at(line, v)) {
+		return 0
+	}
+	v = skipBlanks(line, v)
+	if c := at(line, v); c == 0 || c == '-' || c == '=' {
+		return 0
+	}
+	return s.value(i+2, end, v, false)
+}
+
+// value emits what starts at v if line[start:end] is a sensitive name. assign
+// is set for NAME=value without spaces.
+func (s *namedScan) value(start, end, v int, assign bool) int {
+	line := s.line
+	if v >= len(line) {
+		return 0
+	}
+	name := bytes.TrimLeft(line[start:end], "-.")
+	env := assign && envName.Match(name)
+	if classify(name, env) == harmless {
+		return 0
+	}
+	if line[v] == '[' && v+1 < len(line) && line[v+1] > ' ' && strings.IndexByte("\"'[]", line[v+1]) < 0 {
+		v++ // Go prints headers as Name:[value]
+	}
+	from, to, quoted := valueAt(line, v, start, env)
+	if next := s.try(start, end, from, to, quoted, env); next > 0 {
+		// Terraform shows a change as "old" -> "new".
+		rest := line[to:]
+		if m := arrow.FindIndex(rest); m != nil {
+			from, to, quoted = valueAt(line, to+m[1], start, env)
+			if to > from && !placeholder.Match(line[from:to]) {
+				s.emit(from, to)
+				return to
 			}
 		}
-		start := end
-		for start > 0 && isNameChar(line[start-1]) {
-			start--
+		return next
+	}
+	return 0
+}
+
+var arrow = regexp.MustCompile(`^\\?["']?\s*->\s*`)
+
+func (s *namedScan) try(start, end, from, to int, quoted, env bool) int {
+	name := bytes.TrimLeft(s.line[start:end], "-.")
+	k := classify(name, env)
+	if k == harmless || to <= from {
+		return 0
+	}
+	if s.rejects < maxRejects && !plausible(s.line[from:to], k, quoted, env) {
+		s.rejects += 1 + (to-from)/1024
+		return 0
+	}
+	s.emit(from, to)
+	return to
+}
+
+// Kubernetes, ECS and Docker Compose list variables as separate name and value
+// fields, on one line in JSON and on two in YAML or indented JSON.
+var (
+	nameField  = regexp.MustCompile(`(?i)(?:^|[\s{,\-])["']?(?:name|key)["']?\s*:\s*["']?([\w.\-]+)["']?\s*,?\s*(?:$|["'])`)
+	valueField = regexp.MustCompile(`(?i)^[\s{,]*["']?value["']?\s*:\s*`)
+)
+
+func (s *namedScan) pair() {
+	if !bytes.Contains(s.line, []byte("alue")) {
+		return
+	}
+	for pos := 0; pos < len(s.line); {
+		m := nameField.FindSubmatchIndex(s.line[pos:])
+		if m == nil {
+			return
 		}
-		for value < len(line) && isBlank(line[value]) {
-			value++
-			adjacent = false
+		next := pos + m[1]
+		if c := at(s.line, next-1); c == '"' || c == '\'' {
+			next-- // it opens the next field
 		}
-		i = max(i, emitNamed(line, start, end, value, adjacent && end == i && c == '=', emit)-1)
+		if classify(s.line[pos+m[2]:pos+m[3]], true) != harmless {
+			if from, to := ValueField(s.line[next:]); to > from {
+				s.emit(next+from, next+to)
+			}
+		}
+		pos = max(next, pos+1)
 	}
 }
 
-// emitNamed emits the value at line[value:] if line[start:end] labels a secret.
-// assign is set for "name=value" without spaces. It returns where to continue.
-func emitNamed(line []byte, start, end, value int, assign bool, emit func(int, int)) int {
-	name := bytes.TrimLeft(line[start:end], "-.")
-	if len(name) == 0 {
-		return 0
+// NamesSecret reports whether the line is a name field, such as
+// "- name: DB_PASSWORD", whose value field on the next line is a secret.
+func NamesSecret(line []byte) bool {
+	if !bytes.Contains(line, []byte("ame")) && !bytes.Contains(line, []byte("ey")) {
+		return false
 	}
-	sensitive, strong := classify(name)
-	if !sensitive || bytes.HasSuffix(bytes.ToLower(line[:start]), []byte("unexpected ")) {
-		return 0
-	}
-	env := assign && envName.Match(name)
-	from, to, quoted := valueAt(line, value, start, env)
-	if to <= from || !plausible(line[from:to], env, quoted, strong) {
-		return 0
-	}
-	emit(from, to)
-	return to
+	m := nameField.FindSubmatchIndex(line)
+	return m != nil && len(bytes.TrimSpace(line[m[1]:])) == 0 && classify(line[m[2]:m[3]], true) != harmless
 }
+
+// ValueField returns the extent of the value if the line starts with a value
+// field.
+func ValueField(line []byte) (start, end int) {
+	m := valueField.FindIndex(line)
+	if m == nil {
+		return 0, 0
+	}
+	from, to, _ := valueAt(line, m[1], 0, false)
+	if to <= from || placeholder.Match(line[from:to]) {
+		return 0, 0
+	}
+	return from, to
+}
+
+var (
+	envName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+	// moreFields follows a delimiter that really ends the value.
+	moreFields = regexp.MustCompile(`^[,&}\])>]*(?:\s|$|["']|[\w.\-]+["']?\s*[=:])`)
+	commandEnd = regexp.MustCompile(`^\s+(?:[A-Z_][A-Z0-9_]*=|\.{0,2}/|&&|\|)`)
+
+	placeholder = regexp.MustCompile(`(?i)^(?:\$\{.*|\$\(.*|\$[A-Z_][A-Z0-9_]*|%[A-Z_]+%|<.*|\{\{.*|%\(?\w*\)?[sdvq]|\[.*|\*+|x+|\.+|…|-+|_+|#+|` +
+		`true|false|yes|no|on|off|null|nil|none|undefined|unset|empty|string|str|text|required|optional|redacted|hidden|masked|\([a-z ]*\))$`)
+	pathLike   = regexp.MustCompile(`^(?:(?:~|\.{1,2})/|/(?:run|var|etc|home|Users|tmp|mnt|opt|usr|secrets?|app|srv|root|private|workspace|proc|dev|data|config|vault|keys?|certs?)/)[\w.@/\-]+$`)
+	urlLike    = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://`)
+	emailLike  = regexp.MustCompile(`^[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+$`)
+	dottedName = regexp.MustCompile(`^[A-Za-z_]\w*(?:(?:\.|->|::)[A-Za-z_]\w*)+$`)
+	// kebabName is a resource name such as my-app-tls-2024.
+	kebabName  = regexp.MustCompile(`^[a-z]+(?:-(?:[a-z]+|v?[0-9]{1,4}))+$`)
+	digitsOnly = regexp.MustCompile(`^[0-9.,:/-]+$`)
+	lettersEtc = regexp.MustCompile(`^[A-Za-z_.:\-]+$`)
+	camelCase  = regexp.MustCompile(`^[a-z]*(?:[A-Z]{1,5}[a-z]{2,})*[A-Z]{0,5}$`)
+	smallHex   = regexp.MustCompile(`^-?0x[0-9A-Fa-f]{1,8}$`)
+)
 
 // valueAt returns the extent of the value starting at i. env marks a shell-style
 // NAME=value, whose value runs to the next space, or to the closing quote if
@@ -149,17 +361,17 @@ func valueAt(line []byte, i, nameStart int, env bool) (start, end int, quoted bo
 	if i >= len(line) {
 		return i, i, false
 	}
-	q := i
-	escaped := line[q] == '\\' && q+1 < len(line)
-	if escaped {
+	q, slashes := i, 0
+	for at(line, q) == '\\' {
 		q++
+		slashes++
 	}
-	if c := line[q]; c == '"' || c == '\'' || c == '`' {
+	if c := at(line, q); c == '"' || c == '\'' || c == '`' {
 		start = q + 1
 		for j := start; j < len(line); j++ {
 			switch {
 			case line[j] == '\\' && j+1 < len(line):
-				if escaped && line[j+1] == c {
+				if slashes > 0 && line[j+1] == c {
 					return start, j, true
 				}
 				j++
@@ -169,119 +381,192 @@ func valueAt(line []byte, i, nameStart int, env bool) (start, end int, quoted bo
 		}
 		return start, len(line), true
 	}
-	if nameStart > 0 && env {
+	if env && nameStart > 0 {
 		if c := line[nameStart-1]; c == '"' || c == '\'' {
 			if n := bytes.IndexByte(line[i:], c); n >= 0 {
-				if line[i+n-1] == '\\' {
+				if n > 0 && line[i+n-1] == '\\' {
 					n--
 				}
 				return i, i + n, false
 			}
 		}
 	}
-	stop := "\"'`,;&}<>"
-	if env {
-		stop = ""
+	for end = i; end < len(line) && line[end] > ' '; end++ {
+		if env {
+			continue
+		}
+		c := line[end]
+		if strings.IndexByte("\"'`<;", c) >= 0 {
+			break
+		}
+		if strings.IndexByte(",&}])>", c) >= 0 && moreFields.Match(line[end:min(len(line), end+64)]) {
+			break
+		}
 	}
-	end = i
-	for end < len(line) && line[end] > ' ' && bytes.IndexByte([]byte(stop), line[end]) < 0 {
-		end++
+	if env && nameStart == 0 && end < len(line) && classify(line[:i-1], true) == strong && !commandEnd.Match(line[end:]) {
+		end = len(line) // printenv does not quote spaces
 	}
 	return i, end, false
 }
 
-func plausible(v []byte, env, quoted, strong bool) bool {
+func plausible(v []byte, k strength, quoted, env bool) bool {
 	if placeholder.Match(v) || pathLike.Match(v) {
 		return false
 	}
+	pure := digitsOnly.Match(v)
 	if env {
-		return len(v) >= 4
+		return len(v) >= 4 && !(k == weak && pure && len(v) < 8)
 	}
-	if v[0] == ':' || v[0] == '=' || urlLike.Match(v) || bytes.ContainsAny(v, " \t") {
+	if v[0] == ':' || v[0] == '=' || v[0] == '&' || urlLike.Match(v) || smallHex.Match(v) {
 		return false
 	}
-	if min := 8; len(v) < min && !(strong && len(v) >= 6) {
-		return false
+	if bytes.ContainsAny(v, " \t") {
+		// A short phrase with digits or symbols, not a sentence.
+		return k == strong && quoted && len(bytes.Fields(v)) <= 4 && !lettersEtc.Match(bytes.ReplaceAll(v, []byte(" "), nil)) && !bytes.ContainsAny(v, "(){}")
 	}
-	if !quoted && bytes.ContainsAny(v, "(){}[]<>$\\|") {
-		return false
-	}
-	if !quoted && !strong {
-		// "token = otherToken" and "secret=this.key=x" are code.
-		if refers, _ := classify(v); refers || bytes.ContainsAny(bytes.TrimRight(v, "="), "=!?") || smallHex.Match(v) {
-			return false
-		}
-	}
-	if dottedName.Match(v) {
-		return false
-	}
-	if digitsOnly.Match(v) {
-		return strong && len(v) >= 8
-	}
-	if lettersEtc.Match(v) {
-		return looksRandom(v)
-	}
-	return true
-}
-
-// looksRandom separates random letters from words and identifiers, which
-// rarely mix a similar share of upper and lower case.
-func looksRandom(v []byte) bool {
-	upper, lower := 0, 0
-	for _, c := range v {
+	if k == strong {
 		switch {
-		case c >= 'A' && c <= 'Z':
-			upper++
-		case c >= 'a' && c <= 'z':
-			lower++
+		case pure:
+			return len(v) >= 8 || len(v) >= 4 && !bytes.ContainsAny(v, ".,:/-")
+		case len(v) < 6 || dottedName.Match(v):
+			return false
+		case !quoted && (bytes.ContainsAny(v, "(){}[]<>\\|") || bytes.Contains(v, []byte("$("))):
+			return false
+		case lettersEtc.Match(v):
+			return looksRandom(v) || len(v) >= 16 && !bytes.ContainsAny(v, "_.:-") && bytes.Equal(v, bytes.ToLower(v))
 		}
+		return true
 	}
-	return len(v) >= 12 && upper*4 >= len(v) && lower*4 >= len(v)
+	switch {
+	case len(v) < 8 || pure || dottedName.Match(v) || kebabName.Match(v) || emailLike.Match(v):
+		return false
+	case lettersEtc.Match(v):
+		return len(v) >= 12 && looksRandom(v)
+	case quoted:
+		return true
+	case bytes.ContainsAny(v, "(){}[]<>$\\|!?") || bytes.IndexByte(bytes.TrimRight(v, "="), '=') >= 0:
+		return false // code
+	}
+	return classify(v, false) == harmless // "token = otherToken"
 }
 
-var portPath = regexp.MustCompile(`^[0-9]{1,5}(?:[/?#]|$)`)
+// looksRandom separates random letters from words and identifiers.
+func looksRandom(v []byte) bool {
+	for _, part := range bytes.FieldsFunc(v, func(r rune) bool { return strings.ContainsRune("_.:-", r) }) {
+		if !bytes.Equal(part, bytes.ToLower(part)) && !bytes.Equal(part, bytes.ToUpper(part)) && !camelCase.Match(part) {
+			return true
+		}
+	}
+	return false
+}
 
-// findURLPassword emits the password in "scheme://user:password@host". The
-// password may itself contain "/" or "@".
+var (
+	portPath    = regexp.MustCompile(`^[0-9]{1,5}(?:[/?#,;)]|$)`)
+	hexOrRandom = regexp.MustCompile(`^[A-Za-z0-9_\-]{20,}$`)
+)
+
+// findURLPassword emits the password in "scheme://user:password@host", or a
+// token that takes the place of both. The password may itself contain "/" or
+// "@".
 func findURLPassword(line []byte, emit func(int, int)) {
+	tokenEnd, lastAt := 0, -1 // of the word that holds the URL
 	for pos := 0; pos < len(line); {
 		n := bytes.Index(line[pos:], []byte("://"))
 		if n < 0 {
 			return
 		}
 		pos += n + 3
-		start := pos
-		for start < len(line) && line[start] > ' ' && strings.IndexByte(":/?#\"'`<>@[]", line[start]) < 0 {
-			start++
-		}
-		if start == len(line) || line[start] != ':' {
-			continue
-		}
-		start++
-		pos = start
-		token := line[start:]
-		if n := bytes.IndexAny(token, " \t\"'`<>"); n >= 0 {
-			token = token[:n]
-		}
-		authority := token
-		if n := bytes.IndexAny(token, "/?#"); n >= 0 {
-			authority = token[:n]
-		}
-		at := bytes.LastIndexByte(authority, '@')
-		if at < 0 {
-			if portPath.Match(token) {
-				continue
+		if pos > tokenEnd || tokenEnd == 0 {
+			tokenEnd = pos
+			for tokenEnd < len(line) && line[tokenEnd] > ' ' && strings.IndexByte("\"'`<>", line[tokenEnd]) < 0 {
+				tokenEnd++
 			}
-			// The password contains an unescaped "/", "?" or "#".
-			if at = bytes.LastIndexByte(token, '@'); at < 0 {
-				continue
+			lastAt = pos + bytes.LastIndexByte(line[pos:tokenEnd], '@')
+			if lastAt < pos {
+				lastAt = -1
 			}
 		}
-		if at == 0 || at+1 >= len(token) || placeholder.Match(token[:at]) {
+		if lastAt < pos {
 			continue
 		}
-		emit(start, start+at)
-		pos = start + at
+		authority := pos
+		firstColon, inAuthority := -1, -1
+		for ; authority < tokenEnd && strings.IndexByte("/?#", line[authority]) < 0; authority++ {
+			switch line[authority] {
+			case ':':
+				if firstColon < 0 {
+					firstColon = authority
+				}
+			case '@':
+				inAuthority = authority
+			}
+		}
+		start, end := firstColon+1, inAuthority
+		if inAuthority >= 0 && (firstColon < 0 || firstColon > inAuthority) {
+			if u := line[pos:inAuthority]; hexOrRandom.Match(u) && bytes.ContainsAny(u, "0123456789") {
+				emit(pos, inAuthority)
+			}
+			pos = authority
+			continue
+		}
+		if firstColon < 0 || line[pos] == '[' {
+			pos = authority
+			continue
+		}
+		if inAuthority < 0 {
+			if portPath.Match(line[start:min(tokenEnd, start+8)]) {
+				pos = authority
+				continue
+			}
+			end = lastAt // the password contains an unescaped "/", "?" or "#"
+		}
+		pos = authority
+		if end > start && end+1 < tokenEnd && !placeholder.Match(line[start:end]) {
+			emit(start, end)
+			pos = max(pos, end)
+		}
+	}
+}
+
+var (
+	schemedAuth = regexp.MustCompile(`(?i)authorization["']?[\s:=\[]*["']?(?:bearer|basic|token|digest|apikey|negotiate|bot)\s+([^\s"'\]},;]{6,})`)
+	otherAuth   = regexp.MustCompile(`(?i)(?:authorization["']?\s*[:=]\s*["']?|bearer\s+)([A-Za-z0-9._~+/=:-]{12,})`)
+)
+
+// findAuthorization emits credentials in an Authorization header, or after the
+// word Bearer elsewhere.
+func findAuthorization(line []byte, emit func(int, int)) {
+	for _, m := range schemedAuth.FindAllSubmatchIndex(line, -1) {
+		v := line[m[2]:m[3]]
+		if !placeholder.Match(v) && v[0] != '$' && !bytes.Equal(v, bytes.ToLower(bytes.Trim(v, "0123456789+/="))) {
+			emit(m[2], m[3])
+		} else if bytes.ContainsAny(v, "0123456789") && v[0] != '$' && !placeholder.Match(v) {
+			emit(m[2], m[3])
+		}
+	}
+	for _, m := range otherAuth.FindAllSubmatchIndex(line, -1) {
+		if v := line[m[2]:m[3]]; bytes.ContainsAny(v, "0123456789") && !bytes.Contains(v, []byte("://")) {
+			emit(m[2], m[3])
+		}
+	}
+}
+
+var (
+	awsKeyID     = regexp.MustCompile(`(?:AKIA|ASIA)[A-Z0-9]{16}`)
+	awsSecretFor = regexp.MustCompile(`[A-Za-z0-9/+=]{40,}`)
+)
+
+// findAWSNearKeyID emits an unlabelled secret key or session token that stands
+// on the same line as an access key ID, as in "aws --output text".
+func findAWSNearKeyID(line []byte, emit func(int, int)) {
+	if !awsKeyID.Match(line) {
+		return
+	}
+	for _, m := range awsSecretFor.FindAllIndex(line, -1) {
+		v := line[m[0]:m[1]]
+		if (len(v) == 40 || len(v) >= 100) && bytes.ContainsAny(v, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") && bytes.ContainsAny(v, "ghijklmnopqrstuvwxyz") {
+			emit(m[0], m[1])
+		}
 	}
 }
 
@@ -317,8 +602,4 @@ func findEncodedPrivateKey(line []byte, emit func(int, int)) {
 
 func isBase64(c byte) bool {
 	return c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '+' || c == '/' || c == '='
-}
-
-func looksLikeCredential(v []byte) bool {
-	return bytes.ContainsAny(v, "0123456789") && !bytes.Contains(v, []byte("://"))
 }

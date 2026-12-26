@@ -22,10 +22,6 @@ type Rule struct {
 	Group int // capture group holding the secret; 0 is the whole match
 	Find  func(line []byte, emit func(start, end int))
 
-	// Accept rejects a candidate that has the right shape but is clearly not
-	// a secret.
-	Accept func(value []byte) bool
-
 	MidWord bool // allow the match to start inside a longer word
 	EndWord bool // require the match to end at a word boundary
 
@@ -33,6 +29,9 @@ type Rule struct {
 	// ("password=") instead of a part of it ("ghp_"). An unfinished line is
 	// held back differently for the two kinds.
 	Context bool
+	// SpaceSep marks Context rules whose label may be separated from the
+	// secret by nothing but a space.
+	SpaceSep bool
 
 	// Examples and NonExamples are templates; see Expand.
 	Examples    []string
@@ -45,6 +44,10 @@ type Rule struct {
 // PrivateKeyID names the multi-line private key detection. It is a state
 // machine in internal/engine, not a Rule, because it spans lines.
 const PrivateKeyID = "pem_private_key"
+
+// NamedSecretID names the rule for labelled values. The engine applies it to
+// name and value fields on separate lines as well.
+const NamedSecretID = "named_secret"
 
 // KnownValueID labels values passed with --secret-env.
 const KnownValueID = "known_value"

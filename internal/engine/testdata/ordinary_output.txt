@@ -40,6 +40,9 @@ added 412 packages, and audited 413 packages in 9s
       "integrity": "sha512-i1SLeK+DzNnQ3LL/CswPCa/E5u4lh1k6IAEphON8F+cXt0t9euTshDru0q7/IqMa1PMPz5RnHuHscF8/ZJsStg==",
 $ go test ./...
 ok  	example.com/app/token	0.412s	coverage: 81.7% of statements
+--- PASS: TestVet/0 (0.13s)
+    --- PASS: TestAddrStringAllocs/ipv4-in-ipv6 (0.00s)
+PASS
 --- FAIL: TestPasswordReset/expired_token (0.03s)
 $ ls -la ~/.config
 -rw-------  1 jo jo   1675 Dec  1 09:12 id_rsa

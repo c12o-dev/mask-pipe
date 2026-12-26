@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -195,6 +196,11 @@ func TestRun(t *testing.T) {
 // must still come out, redacted.
 func TestInterruptKeepsRedacting(t *testing.T) {
 	needShell(t)
+	// A job started in the background inherits an ignored SIGINT. Handling it
+	// here gives the child the default behaviour back.
+	c := make(chan os.Signal, 1)
+	signal.Notify(c, os.Interrupt)
+	defer signal.Stop(c)
 	script := `trap 'echo bye $K; exit 3' INT; echo ready; while :; do sleep 0.05; done`
 	cmd := exe("run", "--", "sh", "-c", script)
 	cmd.Env = append(cmd.Env, "K="+awsKey)
@@ -215,5 +221,42 @@ func TestInterruptKeepsRedacting(t *testing.T) {
 	cmd.Wait()
 	if string(rest) != "bye [REDACTED:aws_access_key]\n" || cmd.ProcessState.ExitCode() != 3 {
 		t.Errorf("code %d, output %q", cmd.ProcessState.ExitCode(), rest)
+	}
+}
+
+// With both outputs in one place, their order must survive.
+func TestRunKeepsOrderOfSharedOutput(t *testing.T) {
+	needShell(t)
+	f, err := os.Create(filepath.Join(t.TempDir(), "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cmd := exe("run", "--", "sh", "-c", "for i in 1 2 3 4; do echo o$i; echo e$i >&2; done")
+	cmd.Stdout, cmd.Stderr = f, f
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(f.Name())
+	if want := "o1\ne1\no2\ne2\no3\ne3\no4\ne4\n"; string(got) != want {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestRunReportsLostOutput(t *testing.T) {
+	needShell(t)
+	full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+	if err != nil {
+		t.Skip("no /dev/full")
+	}
+	defer full.Close()
+	for script, want := range map[string]int{"seq 1 200000": 1, "echo a; exit 3": 3} {
+		cmd := exe("run", "--", "sh", "-c", script)
+		var errOut bytes.Buffer
+		cmd.Stdout, cmd.Stderr = full, &errOut
+		cmd.Run()
+		if cmd.ProcessState.ExitCode() != want || !strings.Contains(errOut.String(), "no space left") {
+			t.Errorf("%s: code %d, stderr %q", script, cmd.ProcessState.ExitCode(), errOut.String())
+		}
 	}
 }

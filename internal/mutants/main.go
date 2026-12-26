@@ -24,29 +24,33 @@ const (
 )
 
 var mutants = []mutant{
-	{"key: material is dropped until END", privateKey, "return nil, k.isBody(plain)", "k.isBody(plain); return nil, false"},
+	{"key: material is hidden until END", privateKey, "runs = append(runs, [2]int{start, m[1]})", ""},
 	{"key: one ordinary line does not end a key", privateKey, "if k.other >= graceKey ||", "if k.other >= 1 ||"},
-	{"key: a mention does not swallow the log", privateKey, "!k.seen && k.other >= graceMention", "false"},
-	{"key: short last line", privateKey, "len(lead) == 0 || run >= longRun", "len(lead) < 0 || run >= longRun"},
-	{"key: container and timestamp prefixes", privateKey, "|| start == k.prefix", ""},
-	{"key: material after the marker on the same line", privateKey, "if inlineHint.Match(rest) {", "if false {"},
+	{"key: a mention does not swallow the log", privateKey, "k.width == 0 && k.other >= graceMention", "false"},
+	{"key: short last line", privateKey, "k.width >= shortRun && !k.last && n <= k.width\n", "false\n"},
+	{"key: container and timestamp prefixes", privateKey, "inPlace := start == k.prefix && !k.last &&", "inPlace := false &&"},
+	{"key: a log entry around each line", privateKey, "k.tail != \"\" && tailOf(plain[m[1]:]) == k.tail", "false"},
+	{"key: material after the marker on the same line", privateKey, "end += inlineBody(tail)", ""},
 	{"key: another block ends a key", privateKey, "} else if otherBegin.Match(plain) {", "} else if false {"},
-	{"stream: a pause holds back labelled values", stream, "if r.Context {", "if false {"},
-	{"stream: a pause holds back tokens", stream, "hold = min(hold, bytes.LastIndexAny(line[:at], \" \\t\")+1)", ""},
+	{"stream: a pause holds back labelled values", stream, "hold = min(hold, v)", ""},
+	{"stream: a pause holds back values after a space", stream, "hold = min(hold, afterLabel(line, i+len(w), true))", ""},
+	{"stream: a pause holds back tokens", stream, "if bytes.Contains(low[word:], w) {", "if false {"},
 	{"stream: a pause holds back key markers", stream, "hold = min(hold, i)", ""},
 	{"stream: a pause holds back known values", stream, "hold = min(hold, len(line)-n)", ""},
-	{"stream: a pause holds back lines when custom rules exist", stream, "|| len(s.engine.detector.customs) > 0", ""},
+	{"stream: a pause holds back lines for custom rules with spaces", stream, "|| s.engine.detector.customSpaces", ""},
+	{"stream: name and value on separate lines", stream, "s.namedAbove = patterns.NamesSecret(plain)", ""},
 	{"stream: CRLF of a hidden line is hidden", stream, "case brk == '\\n' && s.afterCR:", "case false:"},
 	{"stream: the end of a long line is kept", stream, "cut := len(s.buf) - s.engine.overlap", "cut := len(s.buf)"},
-	{"stream: an oversized secret is skipped to its end", stream, "s.buf, s.sent, s.skipRun = s.buf[:0], 0, true\n		return\n	}\n	keep", "s.buf, s.sent = s.buf[:0], 0\n		return\n	}\n	keep"},
+	{"stream: an oversized secret is skipped to its end", stream, "if s.sent == len(s.buf) {\n		s.reset()\n		s.skipRun = true", "if s.sent == len(s.buf) {\n		s.reset()"},
 	{"detect: colour inside a token", detect, "spans = d.match(plain, at, spans)", "_ = plain"},
 	{"detect: hyperlink targets", detect, "spans = d.match(raw, nil, spans)", ""},
 	{"detect: escaped line breaks before a token", detect, "(c == 'n' || c == 'r' || c == 't')", "false"},
-	{"detect: word boundaries", detect, "if !r.MidWord && !startsWord(line, at, from) ||", "if"},
-	{"detect: overlapping matches merge", detect, "last.end = max(last.end, s.end)", ""},
+	{"detect: word boundaries", detect, "!r.MidWord && !startsWord(line, at, from) ||", ""},
+	{"detect: a line of near misses is not searched forever", detect, "if rejects < maxRejects &&", "if"},
+	{"detect: overlapping matches merge", detect, "last.end = max(last.end, s.end)", "_ = last"},
 	{"context: placeholders are not secrets", context, "if placeholder.Match(v) || pathLike.Match(v) {", "if false {"},
-	{"context: identifiers are not secrets", context, "return looksRandom(v)", "return true"},
-	{"context: '/' in a URL password", context, "if at = bytes.LastIndexByte(token, '@'); at < 0 {", "if true {"},
+	{"context: identifiers are not secrets", context, "return len(v) >= 12 && looksRandom(v)", "return true"},
+	{"context: '/' in a URL password", context, "end = lastAt //", "continue //"},
 }
 
 func main() {
@@ -84,7 +88,7 @@ func main() {
 				return
 			}
 			check(os.WriteFile(path, []byte(strings.Replace(string(code), m.old, m.new, 1)), 0o600))
-			cmd := exec.Command("go", "test", "-short", "-vet=off", "./internal/engine")
+			cmd := exec.Command("go", "test", "-short", "-vet=off", "-failfast", "-timeout", "60s", "./internal/engine")
 			cmd.Dir = dir
 			out, err := cmd.CombinedOutput()
 			switch {

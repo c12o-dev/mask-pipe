@@ -49,8 +49,8 @@ func (d *Detector) render(rule int, value []byte, disp Display) string {
 	}
 
 	tail := disp.ShowTail
-	if rule >= d.custom {
-		c := d.customs[rule-d.custom]
+	if i := rule - firstCustom; i >= 0 && i < len(d.customs) {
+		c := d.customs[i]
 		if c.Replacement != "" {
 			return c.Replacement + kept
 		}

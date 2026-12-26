@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -41,6 +42,13 @@ var keyFormats = []struct {
 	{"source code", `  "-----BEGIN PRIVATE KEY-----\n" +`, `  "%s\n" +`, `  "-----END PRIVATE KEY-----\n";`, "\n"},
 	{"json array", `["-----BEGIN PRIVATE KEY-----",`, ` "%s",`, ` "-----END PRIVATE KEY-----"]`, "\n"},
 	{"grep colour", "\x1b[35mk.pem\x1b[0m:\x1b[31m-----BEGIN PRIVATE KEY-----\x1b[0m", "\x1b[35mk.pem\x1b[0m:\x1b[31m%s\x1b[0m", "\x1b[35mk.pem\x1b[0m:-----END PRIVATE KEY-----", "\n"},
+	{"docker json-file log", `{"log":"-----BEGIN PRIVATE KEY-----\n","stream":"stdout","time":"1"}`, `{"log":"%s\n","stream":"stdout","time":"2"}`, `{"log":"-----END PRIVATE KEY-----\n","stream":"stdout","time":"3"}`, "\n"},
+	{"logfmt", `level=info msg="-----BEGIN PRIVATE KEY-----" pod=a`, `level=info msg="%s" pod=a`, `level=info msg="-----END PRIVATE KEY-----" pod=a`, "\n"},
+	{"table", "| -----BEGIN PRIVATE KEY----- |", "| %s |", "| -----END PRIVATE KEY----- |", "\n"},
+	{"cat -A", "-----BEGIN PRIVATE KEY-----$", "%s$", "-----END PRIVATE KEY-----$", "\n"},
+	{"list on one line", `['-----BEGIN PRIVATE KEY-----`, "%s", `-----END PRIVATE KEY-----']`, "', '"},
+	{"function call", `x("-----BEGIN PRIVATE KEY-----\n"`, `  "%s\n"`, `  "-----END PRIVATE KEY-----\n")`, "\n"},
+	{"percent-encoded", `k=-----BEGIN%20PRIVATE%20KEY-----`, `%s`, `-----END%20PRIVATE%20KEY-----`, `%0A`},
 	{"ssh2", "---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----", "%s", "---- END SSH2 ENCRYPTED PRIVATE KEY ----", "\n"},
 	{"putty", "Private-Lines: 5", "%s", "Private-MAC: 00", "\n"},
 }
@@ -78,71 +86,99 @@ func TestPrivateKeyCutAnywhere(t *testing.T) {
 }
 
 // TestPrivateKeyAllSequences runs the engine on every sequence of up to
-// maxLines line kinds and compares it with keyModel, a direct reading of
-// docs/specs/005-engine.md. Within that bound the check is complete.
+// maxLines line kinds and checks each result against docs/specs/005-engine.md:
+//
+//   - key material that follows a marker is never shown,
+//   - every other line is shown, complete and in order,
+//   - a line can vanish only if it is key material; otherwise what is hidden
+//     leaves a label.
+//
+// Within that bound the check is complete.
 func TestPrivateKeyAllSequences(t *testing.T) {
 	maxLines := 5
 	if testing.Short() {
 		maxLines = 4
 	}
 	rng := newRand()
-	token := "ghp_" + b64(rng, 0) + strings.Repeat("aB3", 12)
-	type kind struct {
-		name, text string
-		out        string // when shown
-		begin, end bool
-		material   bool // hidden while a key is open
-	}
+	token := "ghp_" + strings.Repeat("aB3", 12)
 	const (
 		begin = "-----BEGIN PRIVATE KEY-----"
 		end   = "-----END PRIVATE KEY-----"
 	)
-	body, prefixed, short := b64(rng, 64), "db | "+b64(rng, 64), b64(rng, 9)+"="
+	type kind struct {
+		name, text  string
+		shown       string // output while no key is open
+		begin, end  bool
+		long, short bool // key material
+		hidden      string
+	}
+	body, long, short := b64(rng, 64), b64(rng, 64), b64(rng, 9)+"="
 	kinds := []kind{
-		{name: "begin", text: begin, out: label, begin: true},
-		{name: "prefixed begin", text: "db | " + begin, out: "db | " + label, begin: true},
-		{name: "begin with body", text: "k=" + begin + `\n` + body, out: "k=" + label, begin: true},
-		{name: "mention", text: "no " + begin + " found!", out: "no " + label + " found!", begin: true},
-		{name: "end", text: end, out: end, end: true, material: true},
-		{name: "whole key", text: "k=" + begin + body + end + ";", out: "k=" + label + ";", end: true},
-		{name: "other block", text: "-----BEGIN CERTIFICATE-----", out: "-----BEGIN CERTIFICATE-----", end: true},
-		{name: "body", text: body, out: body, material: true},
-		{name: "prefixed body", text: prefixed, out: prefixed, material: true},
-		{name: "short body", text: short, out: short, material: true},
-		{name: "log line", text: "10:32 GET /health 200 (3 ms)", out: "10:32 GET /health 200 (3 ms)"},
-		{name: "token", text: "t: " + token + " (new)", out: "t: [REDACTED:github_token] (new)"},
+		{name: "begin", text: begin, shown: label, begin: true},
+		{name: "prefixed begin", text: "db | " + begin, shown: "db | " + label, begin: true},
+		{name: "begin with body", text: "k=" + begin + `\n` + body, shown: "k=" + label, begin: true},
+		{name: "mention", text: "no " + begin + " found!", shown: "no " + label + " found!", begin: true},
+		{name: "end", text: end, shown: end, end: true, hidden: label},
+		{name: "whole key", text: "k=" + begin + body + end + ";", shown: "k=" + label + ";", end: true},
+		{name: "other block", text: "-----BEGIN CERTIFICATE-----", shown: "-----BEGIN CERTIFICATE-----", end: true},
+		{name: "body", text: body, shown: body, long: true, hidden: label},
+		{name: "prefixed body", text: "db | " + long, shown: "db | " + long, long: true, hidden: "db | " + label},
+		{name: "JSON log", text: `{"log":"` + long + `\n","n":1}`, shown: `{"log":"` + long + `\n","n":1}`, long: true, hidden: `{"log":"` + label + `\n","n":1}`},
+		{name: "short body", text: short, shown: short, short: true, hidden: label},
+		{name: "log line", text: "10:32 GET /health 200 (3 ms)", shown: "10:32 GET /health 200 (3 ms)"},
+		{name: "token", text: "t: " + token + " (new)", shown: "t: [REDACTED:github_token] (new)"},
 		{name: "blank"},
 	}
-	model := func(seq []int) string {
-		var b strings.Builder
-		open := false
-		for _, i := range seq {
-			k := kinds[i]
-			if !(open && k.material) {
-				b.WriteString(k.out + "\n")
-			}
-			open = k.begin || open && !k.end
+
+	// accepts tries to explain out as the output of seq.
+	var accepts func(seq []int, out []string, open, finished bool) bool
+	accepts = func(seq []int, out []string, open, finished bool) bool {
+		if len(seq) == 0 {
+			return len(out) == 1 && out[0] == ""
 		}
-		return b.String()
+		k := kinds[seq[0]]
+		var allowed []string
+		vanish := false
+		switch {
+		case open && (k.long || k.short || k.name == "end"):
+			allowed, vanish = []string{k.hidden}, k.name != "JSON log"
+			if k.short && finished { // the key had its last line already
+				allowed = append(allowed, k.shown)
+			}
+		default:
+			allowed = []string{k.shown}
+		}
+		switch {
+		case k.begin:
+			open, finished = true, false
+		case k.end:
+			open = false
+		case k.long:
+			finished = false
+		case k.short:
+			finished = true
+		}
+		if vanish && accepts(seq[1:], out, open, finished) {
+			return true
+		}
+		return len(out) > 1 && slices.Contains(allowed, out[0]) && accepts(seq[1:], out[1:], open, finished)
 	}
 
 	e := New(defaults())
 	var checked atomic.Int64
 	var walk func(t *testing.T, seq []int)
 	walk = func(t *testing.T, seq []int) {
-		if len(seq) > 0 {
-			var in strings.Builder
+		var in strings.Builder
+		for _, i := range seq {
+			in.WriteString(kinds[i].text + "\n")
+		}
+		checked.Add(1)
+		if out := redact(t, e, in.String()); !accepts(seq, strings.Split(out, "\n"), false, false) {
+			var names []string
 			for _, i := range seq {
-				in.WriteString(kinds[i].text + "\n")
+				names = append(names, kinds[i].name)
 			}
-			checked.Add(1)
-			if got, want := redact(t, e, in.String()), model(seq); got != want {
-				var names []string
-				for _, i := range seq {
-					names = append(names, kinds[i].name)
-				}
-				t.Fatalf("%s\n got %q\nwant %q", strings.Join(names, " -> "), got, want)
-			}
+			t.Fatalf("%s\ngives\n%s", strings.Join(names, " -> "), out)
 		}
 		if len(seq) == maxLines {
 			return
@@ -186,7 +222,11 @@ func TestPrivateKeyInterleavedWithLogs(t *testing.T) {
 
 func TestMentionOfMarkerDoesNotSwallowTheLog(t *testing.T) {
 	e := New(defaults())
-	in := "error: missing -----BEGIN PRIVATE KEY----- header in file\n"
+	in := "-----BEGIN PRIVATE KEY-----\n$ ls\nREADME\nsrc\nDONE\n"
+	if got := redact(t, e, in); strings.Count(got, "\n") != 5 || !strings.HasSuffix(got, "src\nDONE\n") {
+		t.Errorf("words after a mention: %q", got)
+	}
+	in = "error: missing -----BEGIN PRIVATE KEY----- header in file\n"
 	want := "error: missing " + label + " header in file\n"
 	for i := range 20 {
 		l := fmt.Sprintf("%d: served /static/js/app/main/index/%d in 3ms\n", i, i)

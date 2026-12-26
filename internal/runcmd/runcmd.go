@@ -28,20 +28,25 @@ const (
 func Run(e *engine.Engine, argv []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdin = stdin
-	// Start and Wait are used with explicit pipes because output must be
-	// drained completely before Wait closes them.
-	outPipe, err1 := cmd.StdoutPipe()
-	errPipe, err2 := cmd.StderrPipe()
-	if err := errors.Join(err1, err2); err != nil {
+	streams, closeWriters, err := connect(cmd, stdout, stderr)
+	if err != nil {
 		fmt.Fprintf(stderr, "mask-pipe: %v\n", err)
 		return 1
 	}
 
 	signals := make(chan os.Signal, 4)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	for _, s := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
+		if !signal.Ignored(s) { // nohup, for one, ignores SIGHUP on purpose
+			signal.Notify(signals, s)
+		}
+	}
 	defer signal.Stop(signals)
+	// On a terminal, Ctrl-C reaches the command by itself.
+	forwardInterrupt := !IsTerminal(stdin) && !IsTerminal(stdout) && !IsTerminal(stderr)
 
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	closeWriters()
+	if err != nil {
 		fmt.Fprintf(stderr, "mask-pipe: cannot run %s: %v\n", argv[0], reason(err))
 		if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 			return notFound
@@ -54,9 +59,9 @@ func Run(e *engine.Engine, argv []string, stdin io.Reader, stdout, stderr io.Wri
 		for {
 			select {
 			case s := <-signals:
-				// The terminal delivers Ctrl-C to the command as well. Stay
-				// alive so that what it prints while stopping is redacted.
-				if s != os.Interrupt {
+				// Stay alive in any case, so that what the command prints
+				// while stopping is redacted.
+				if s != os.Interrupt || forwardInterrupt {
 					cmd.Process.Signal(s)
 				}
 			case <-done:
@@ -66,24 +71,89 @@ func Run(e *engine.Engine, argv []string, stdin io.Reader, stdout, stderr io.Wri
 	}()
 
 	var wg sync.WaitGroup
-	var outErr, errErr error
-	wg.Go(func() { _, outErr = e.Pump(stdout, outPipe) })
-	wg.Go(func() { _, errErr = e.Pump(stderr, errPipe) })
-	wg.Wait()
-	err := cmd.Wait()
-
-	var exit *exec.ExitError
-	switch {
-	case errors.As(err, &exit):
-		if ws, ok := exit.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
-			return signalBase + int(ws.Signal())
-		}
-		return exit.ExitCode()
-	case err != nil || outErr != nil || errErr != nil:
-		fmt.Fprintf(stderr, "mask-pipe: %v\n", errors.Join(err, outErr, errErr))
-		return 1
+	errs := make([]error, len(streams))
+	for i, st := range streams {
+		wg.Go(func() {
+			if _, errs[i] = e.Pump(st.to, st.from); errs[i] != nil {
+				// Output is lost, but the command must not block on it.
+				io.Copy(io.Discard, st.from)
+			}
+			st.from.Close()
+		})
 	}
-	return 0
+	wg.Wait()
+	err = cmd.Wait()
+
+	code := 0
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		err = nil
+		code = exit.ExitCode()
+		if ws, ok := exit.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			code = signalBase + int(ws.Signal())
+		}
+	}
+	if err := errors.Join(append(errs, err)...); err != nil {
+		fmt.Fprintf(stderr, "mask-pipe: %v\n", err)
+		if code == 0 {
+			code = 1
+		}
+	}
+	return code
+}
+
+// stream is one pipe from the command and where its output belongs.
+type stream struct {
+	from *os.File
+	to   io.Writer
+}
+
+// connect gives the command pipes for its output. If stdout and stderr end up
+// in the same place, as on a terminal or with 2>&1, they share one pipe,
+// because only then does their order survive.
+func connect(cmd *exec.Cmd, stdout, stderr io.Writer) (streams []stream, closeWriters func(), err error) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	cmd.Stdout, cmd.Stderr = w, w
+	streams = append(streams, stream{r, stdout})
+	writers := []*os.File{w}
+	if !sameFile(stdout, stderr) {
+		r2, w2, err := os.Pipe()
+		if err != nil {
+			return nil, nil, errors.Join(err, r.Close(), w.Close())
+		}
+		cmd.Stderr = w2
+		streams = append(streams, stream{r2, stderr})
+		writers = append(writers, w2)
+	}
+	return streams, func() {
+		for _, w := range writers {
+			w.Close()
+		}
+	}, nil
+}
+
+func sameFile(a, b io.Writer) bool {
+	fa, ok1 := a.(*os.File)
+	fb, ok2 := b.(*os.File)
+	if !ok1 || !ok2 {
+		return false
+	}
+	ia, err1 := fa.Stat()
+	ib, err2 := fb.Stat()
+	return err1 == nil && err2 == nil && os.SameFile(ia, ib)
+}
+
+// IsTerminal reports whether v is a character device, such as a terminal.
+func IsTerminal(v any) bool {
+	f, ok := v.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // reason drops the path that exec errors repeat.

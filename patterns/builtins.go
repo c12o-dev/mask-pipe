@@ -48,9 +48,9 @@ var Builtins = []Rule{
 			r.NonExamples = append(r.NonExamples, "AKIA{b32:40}", "XAKIA{b32:16}", "akia{lan:16}")
 		}),
 	{
-		ID: "aws_secret_key", Name: "AWS secret access key or session token", Context: true, MidWord: true,
+		ID: "aws_secret_key", Name: "AWS secret access key or session token", Context: true, SpaceSep: true, MidWord: true,
 		Keywords: []string{"secret_access_key", "secretaccesskey", "secret-access-key", "session_token", "sessiontoken", "security-token", "securitytoken"},
-		Regex:    re(`(?i)(?:secret[_-]?access[_-]?key|(?:aws|amz)?[_-]?(?:session|security)[_-]?token)["']?\s*[=:]\s*\\?["']?([A-Za-z0-9/+=%]{40,})`),
+		Regex:    re(`(?i)(?:secret[_-]?access[_-]?key|(?:aws|amz)?[_-]?(?:session|security)[_-]?token)(?:\\?["'])?\s*[=:>|\s]\s*\\?["']?([A-Za-z0-9/+=%]{40,})`),
 		Group:    1,
 		Examples: []string{
 			"AWS_SECRET_ACCESS_KEY=<<{b64:40}>>",
@@ -59,6 +59,7 @@ var Builtins = []Rule{
 			"aws_secret_access_key = <<{b64:40}>>",
 			"AWS_SESSION_TOKEN=<<{b64:300}>>",
 			`"SessionToken": "<<{b64:300}>>"`,
+			"<SecretAccessKey><<{b64:40}>></SecretAccessKey>", "|  SecretAccessKey  |  <<{b64:40}>>  |", "set -gx AWS_SECRET_ACCESS_KEY <<{b64:40}>>",
 			"https://b.s3.amazonaws.com/o?X-Amz-Security-Token=<<{an:120}>>&X-Amz-Date=1",
 		},
 		NonExamples: []string{
@@ -66,6 +67,15 @@ var Builtins = []Rule{
 			"set aws_secret_access_key in ~/.aws/credentials", "sha1: {hex:40}",
 		},
 		Source: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html", Verified: checked,
+	},
+	{
+		ID: "aws_secret_unlabelled", Name: "AWS secret next to an access key ID", Keywords: []string{"AKIA", "ASIA"}, Find: findAWSNearKeyID, MidWord: true, Context: true, SpaceSep: true,
+		Examples: []string{
+			"CREDENTIALS\tAKIA{b32:16}\t2026-12-26T10:00:00Z\t<<{b64:36}Gz1x>>", "AKIA{b32:16} <<{b64:36}Gz1x>>", "AKIA{b32:16},<<{b64:36}Gz1x>>",
+			"id AKIA{b32:16} secret <<{b64:36}Gz1x>>", "ASIA{b32:16}\tsecret\t<<{b64:300}Gz>>",
+		},
+		NonExamples: []string{"AKIA{b32:16}", "AKIA{b32:16} {hex:40}", "{b64:40}", "AKIA {b64:40}", "AKIA{b32:16} sha256 {hex:64}"},
+		Source:      "https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-output-format.html", Verified: checked,
 	},
 	prefixed("aws_bedrock_key", "Amazon Bedrock API key", `ABSK[A-Za-z0-9+/]{109,269}={0,2}`, "ABSK{an:120}", betterleaks, "ABSK"),
 	with(prefixed("google_api_key", "Google API key", `AIza[A-Za-z0-9_-]{35}`, "AIza{url:35}",
@@ -258,7 +268,7 @@ var Builtins = []Rule{
 		ID: "db_url_password", Name: "Password in a URL", Keywords: []string{"://"}, Find: findURLPassword, MidWord: true,
 		Examples: []string{
 			"DATABASE_URL=postgres://app:<<{an:24}>>@db:5432/x", "redis://:<<{an:24}>>@cache:6379/0", "postgres://app:<<pa/{an:12}>>@db:5432/x",
-			"postgres://app:<<Xy@{an:12}>>@db:5432/x", `url = "mongodb+srv://u:<<{an:10}>>@c.example.net/?retryWrites=true"`, "https://user:<<{an:10}>>@example.com/a@b", "amqp://u:<<p?{an:9}#1>>@mq",
+			"postgres://app:<<Xy@{an:12}>>@db:5432/x", `url = "mongodb+srv://u:<<{an:10}>>@c.example.net/?retryWrites=true"`, "https://user:<<{an:10}>>@example.com/a@b", "amqp://u:<<p?{an:9}#1>>@mq", "git clone https://<<{hex:39}7>>@github.com/o/r",
 		},
 		NonExamples: []string{
 			"http://localhost:4873/@types/node", "https://example.com/a:b@c", "http://127.0.0.1:8080", "postgres://app:${DB_PASS}@db/x", "ssh://git@github.com:22/x",
@@ -268,13 +278,14 @@ var Builtins = []Rule{
 	},
 	{
 		ID: "auth_header", Name: "Authorization header", Context: true, Keywords: []string{"authorization", "bearer"},
-		Regex: re(`(?i)(?:authorization["']?\s*[:=]\s*["']?(?:(?:bearer|basic|token|digest|apikey|negotiate|bot)\s+)?|bearer\s+)([A-Za-z0-9._~+/=:-]{12,})`), Group: 1, Accept: looksLikeCredential,
+		Find: findAuthorization, SpaceSep: true, MidWord: true,
 		Examples: []string{
 			"Authorization: Bearer <<{an:39}7>>", "> authorization: Basic <<{an:23}7>>", `"Authorization": "token <<{an:39}7>>"`,
 			"Proxy-Authorization: Basic <<{an:23}7==>>", "sending Bearer <<{an:39}7>>", "Authorization: <<{an:39}7>>",
+			"> Authorization: Basic <<dXNlcjpwYXNz>>", "map[Authorization:[Basic <<{an:23}7>>]]", "Authorization: Bearer <<{al:35}A>>",
 		},
 		NonExamples: []string{
-			"Authorization: Bearer <token>", "Authorization: Bearer $TOKEN", "Authorization required", "bearer authentication", "authorization: authenticated", "- Bearer https://tools.ietf.org/html/rfc6750",
+			"Authorization: Bearer <token>", "Authorization: Bearer $TOKEN", "Authorization required", "bearer authentication", "authorization: token expired", "authorization token missing", "authorization: authenticated", "- Bearer https://tools.ietf.org/html/rfc6750",
 		},
 		Source: "https://www.rfc-editor.org/rfc/rfc9110#name-authorization", Verified: checked,
 	},
@@ -289,26 +300,32 @@ var Builtins = []Rule{
 	},
 	{
 		ID: "curl_user", Name: "curl -u password", Context: true, Keywords: []string{"curl"},
-		Regex: re(`(?:-u|--user)[ =]*["']?[^\s:"'$]+:([^\s"'$]{4,})`), Group: 1, MidWord: true,
+		Regex: re(`curl\s(?:[^|]*?\s)?(?:-[a-zA-Z]{0,6}u\s*|--user[ =]\s*)["']?[^\s:"'$]+:([^\s"'$]{4,})`), Group: 1, SpaceSep: true,
 		Examples: []string{
-			"curl -u admin:<<{an:12}>> https://x", "+ curl --user 'admin:<<{an:12}>>' https://x", "curl -s -uadmin:<<{an:12}>> x", `curl -u "a:<<{an:12}>>" x`, "curl --user=a:<<{an:9}>> x",
+			"curl -u admin:<<{an:12}>> https://x", "+ curl --user 'admin:<<{an:12}>>' https://x", "curl -s -uadmin:<<{an:12}>> x", `curl -u "a:<<{an:12}>>" x`, "curl --user=a:<<{an:9}>> x", "curl -su admin:<<{an:9}>> https://x",
 		},
 		NonExamples: []string{"curl -u admin https://x", "curl -u admin:$PASS https://x", "curl https://x", "-u admin:{an:12}", "curl -u $USER:$PASS x"},
 		Source:      "https://curl.se/docs/manpage.html#-u", Verified: checked,
 	},
 	{
-		ID: "named_secret", Name: "Value labelled as a password, secret, token or key", Context: true,
-		Keywords: []string{"passw", "passphrase", "passcode", "pwd", "secret", "token", "key", "credential", "x-amz-signature"}, Find: findNamed, MidWord: true,
+		ID: NamedSecretID, Name: "Value labelled as a password, secret, token or key", Context: true,
+		Keywords: []string{"pass", "pwd", "secret", "token", "key", "credential", "x-amz-signature"}, Find: findNamed, MidWord: true,
 		Examples: []string{
 			"DB_PASSWORD=<<{an:20}>>", "      POSTGRES_PASSWORD: <<{an:19}7>>", `  password: <<{an:31}7>>`, `"api_key": "<<{an:31}7>>"`, `REDIS_PASSWORD="<<{an:3}7 {an:9}>>"`,
 			`"Env": ["POSTGRES_PASSWORD=<<{an:12}>>", "PATH=/bin"]`, "mysqldump --password=<<{an:11}7>> db", "tool --api-token <<{an:19}7>> run", "Server=x;Password=<<{an:11}7>>;Database=y",
 			"https://x.test/cb?access_token=<<{an:19}7>>&state=1", `{\"client_secret\":\"<<{an:19}7>>\"}`, "SECRET_KEY_BASE_TOKEN=<<{hex:64}>>", "PrivateKey = <<{an:42}7=>>", "x-api-key: <<{an:19}7>>",
+			"DB_PASS=<<{an:14}>>", "Server=db;Uid=sa;Pwd=<<{an:13}7>>;", "APP_SECRETS=<<{an:20}>>", "JWT_SECRET_VALUE=<<{an:20}>>", "API_KEY_V2=<<{an:20}>>",
+			"password: <<correcthorsebattery>>", `{"password":"<<S3cr3t P@ss w0rd>>"}`, "spring.datasource.password=<<Abc$def{d:2}>>", "password: <<48{d:4}>>", "  password: <<aHVudGVy>>",
+			"DB_PASSWORD=<<(aB3{an:6})>>", "DB_PASSWORD=<</aB3/{an:5}>>", "DB_PASSWORD=<<correct horse battery staple>>", "password=<<abcDEF12&ghi{an:5}>>", "<password><<{an:11}7>></password>",
+			`["--password","<<{an:11}7>>"]`, `{"name":"DB_PASSWORD","value":"<<{an:14}>>"}`, "map[X-Api-Key:[<<{an:19}7>>]]", "DB_PASSWORD=<<{an:14}>> ./run.sh now",
 		},
 		NonExamples: []string{
 			"password = password", "token = getToken()", "token: Token", "PASSWORD=$PASSWORD", "PASSWORD=${DB_PASSWORD:-}", "PASSWORD=", "password: <your password>", `password: "********"`,
 			"PWD=/home/user/project", "OLDPWD=/home/user/project", "DB_PASSWORD_FILE=/run/secrets/db", "DB_PASSWORD=/run/secrets/db", `"token": "string"`, "max_tokens: 4096", "next_token: {an:30}7",
 			"secret = os.environ['SECRET']", `"password": "Enter your password"`, "SyntaxError: unexpected token: foo1234567", "std::token::value1234", "if (password == hunter2x) {", "token: response.data.token",
-			"class TokenFactory: SomeFactoryClass", "api_key: str", "key: value12345", "private_key: Ed25519PrivateKey", "this.secret=this.key=K1234", "TIOC_TOKEN = 0x3f879678", "groupname:password:GID:user_list", `errorKey: "TokenResponseFactory"`,
+			"class TokenFactory: SomeFactoryClass", "api_key: str", "key: value12345", "private_key: Ed25519PrivateKey", "this.secret=this.key=K1234", "TIOC_TOKEN = 0x3f879678", "existingSecret: my-db-creds-v2", "secret: my-app-tls-2024", "invalid credentials: user42@example.com",
+			`{"name":"LOG_LEVEL","value":"debug123456"}`, "cat password | base64", "compass: north123456", "[sudo] password for jo:", "MAX_TOKENS=4096",
+			"--- PASS: TestVet/0 (0.13s)", "    --- PASS: TestAddr/ipv4-in-ipv6 (0.00s)", "this._password=s._password;break", "this.token=null;let z=1", "f.pass = &emptyPass", `token = "X-Fake-Connection-Token"`, "groupname:password:GID:user_list", `errorKey: "TokenResponseFactory"`,
 		},
 		Source: "docs/specs/002-pattern-library.md", Verified: checked,
 	},

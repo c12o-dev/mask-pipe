@@ -2,6 +2,7 @@ package engine
 
 import (
 	"regexp"
+	"regexp/syntax"
 	"slices"
 
 	"github.com/c12o-dev/mask-pipe/patterns"
@@ -13,19 +14,25 @@ type span struct{ start, end, rule int }
 // Detector finds secrets within a single line.
 type Detector struct {
 	rules     []patterns.Rule
-	custom    int // rules[custom:] came from the config
-	customs   []Custom
+	customs   []Custom // rules[firstCustom:][:len(customs)]
 	keywords  *keywordSet
 	always    []int // rules without keywords
 	allowlist []*regexp.Regexp
 	known     [][]byte
+
+	pairs bool // the rule for labelled values is on, at rules[named]
+	named int
+
+	// customSpaces is set when a custom rule can match a space. Then no part
+	// of an unfinished line is safe to show.
+	customSpaces bool
 }
 
 // Fixed positions in Detector.rules.
 const (
 	knownRule = iota
 	keyRule
-	firstRule
+	firstCustom
 	dropped = -1 // redact without leaving a label
 )
 
@@ -35,15 +42,22 @@ func newDetector(o Options) *Detector {
 		knownRule: {ID: patterns.KnownValueID},
 		keyRule:   {ID: patterns.PrivateKeyID},
 	}
-	d.rules = append(d.rules, o.Rules...)
-	d.custom = len(d.rules)
+	// Custom rules come first so that their name and replacement win when a
+	// built-in rule matches the same text.
 	for _, c := range o.Custom {
 		d.rules = append(d.rules, patterns.Rule{ID: "custom:" + c.Name, Regex: c.Regex})
+		d.customSpaces = d.customSpaces || canMatchBlank(c.Regex)
+	}
+	for _, r := range o.Rules {
+		if r.ID == patterns.NamedSecretID {
+			d.pairs, d.named = true, len(d.rules)
+		}
+		d.rules = append(d.rules, r)
 	}
 	words := make([][]string, len(d.rules))
 	for i, r := range d.rules {
 		words[i] = r.Keywords
-		if len(r.Keywords) == 0 && i >= firstRule {
+		if len(r.Keywords) == 0 && i >= firstCustom {
 			d.always = append(d.always, i)
 		}
 	}
@@ -105,7 +119,7 @@ func (d *Detector) match(line []byte, at []int, spans []span) []span {
 		switch {
 		case r.Find != nil:
 			r.Find(line, func(s, e int) { emit(i, s, e) })
-		case i >= d.custom:
+		case i < firstCustom+len(d.customs):
 			// A user's regex keeps ordinary semantics, anchors included.
 			for _, m := range r.Regex.FindAllIndex(line, -1) {
 				emit(i, m[0], m[1])
@@ -117,22 +131,53 @@ func (d *Detector) match(line []byte, at []int, spans []span) []span {
 	return spans
 }
 
+// maxRejects bounds the work on a line made of countless near misses. Beyond
+// it the word boundary is no longer required, so the line is redacted rather
+// than searched again and again.
+const maxRejects = 100
+
 func (d *Detector) matchRegex(r *patterns.Rule, line []byte, at []int, emit func(int, int)) {
+	rejects := 0
 	for pos := 0; pos < len(line); {
 		m := r.Regex.FindSubmatchIndex(line[pos:])
 		if m == nil {
 			return
 		}
 		from, start, end := pos+m[0], pos+m[2*r.Group], pos+m[2*r.Group+1]
-		if !r.MidWord && !startsWord(line, at, from) ||
-			r.EndWord && end < len(line) && isWord(line[end]) ||
-			r.Accept != nil && !r.Accept(line[start:end]) {
+		if rejects < maxRejects && (!r.MidWord && !startsWord(line, at, from) ||
+			r.EndWord && end < len(line) && isWord(line[end])) {
+			rejects += 1 + (m[1]-m[0])/1024
 			pos = from + 1
 			continue
 		}
 		emit(start, end)
 		pos = max(end, from+1)
 	}
+}
+
+// canMatchBlank reports whether re can match text that contains a space or tab.
+func canMatchBlank(re *regexp.Regexp) bool {
+	parsed, err := syntax.Parse(re.String(), syntax.Perl)
+	if err != nil {
+		return true
+	}
+	var walk func(*syntax.Regexp) bool
+	walk = func(r *syntax.Regexp) bool {
+		switch r.Op {
+		case syntax.OpAnyChar, syntax.OpAnyCharNotNL:
+			return true
+		case syntax.OpLiteral:
+			return slices.Contains(r.Rune, ' ') || slices.Contains(r.Rune, '\t')
+		case syntax.OpCharClass:
+			for i := 0; i+1 < len(r.Rune); i += 2 {
+				if r.Rune[i] <= ' ' && ' ' <= r.Rune[i+1] || r.Rune[i] <= '\t' && '\t' <= r.Rune[i+1] {
+					return true
+				}
+			}
+		}
+		return slices.ContainsFunc(r.Sub, walk)
+	}
+	return walk(parsed)
 }
 
 func isWord(c byte) bool {

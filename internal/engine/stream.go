@@ -3,6 +3,8 @@ package engine
 import (
 	"bytes"
 	"io"
+
+	"github.com/c12o-dev/mask-pipe/patterns"
 )
 
 const (
@@ -25,6 +27,10 @@ type Stream struct {
 	buf  []byte // the current line, including what was already sent
 	sent int    // how much of buf has been written out
 	key  keyState
+	// namedAbove is set when the previous line named a secret whose value
+	// follows on this one, as in a Kubernetes env list.
+	namedAbove bool
+	checked    int // length of buf at the last Idle
 
 	afterCR bool // the last line break was a carriage return
 	dropped bool // the last line disappeared, line break included
@@ -74,7 +80,7 @@ func (s *Stream) Write(p []byte) (int, error) {
 func (s *Stream) Close() error {
 	if len(s.buf) > 0 {
 		s.line()
-		s.buf, s.sent = s.buf[:0], 0
+		s.reset()
 	}
 	return s.flush()
 }
@@ -101,8 +107,11 @@ func (s *Stream) endLine(brk byte) {
 		s.out = append(s.out, brk)
 	}
 	s.afterCR = brk == '\r'
-	s.buf, s.sent = s.buf[:0], 0
+	s.reset()
 }
+
+// reset empties the line buffer.
+func (s *Stream) reset() { s.buf, s.sent, s.checked = s.buf[:0], 0, 0 }
 
 // line emits what is left of a complete line. It reports whether the line was
 // key material and vanished altogether.
@@ -114,6 +123,15 @@ func (s *Stream) line() (vanished bool) {
 			return true
 		}
 		spans = []span{{0, len(s.buf), keyRule}}
+	}
+	if s.engine.detector.pairs {
+		if s.namedAbove {
+			if from, to := patterns.ValueField(plain); to > from {
+				from, to = rawSpan(at, from, to)
+				spans = append(spans, span{from, to, s.engine.detector.named})
+			}
+		}
+		s.namedAbove = patterns.NamesSecret(plain)
 	}
 	s.emit(s.engine.detector.find(s.buf, plain, at, spans), len(s.buf))
 	return false
@@ -159,7 +177,8 @@ func (s *Stream) cutLine() {
 	spans, whole := s.keySpans(&key, plain, at)
 	if whole {
 		s.key = key
-		s.buf, s.sent, s.skipRun = s.buf[:0], 0, true
+		s.reset()
+		s.skipRun = true
 		return
 	}
 	keySpans := spans
@@ -172,20 +191,22 @@ func (s *Stream) cutLine() {
 	}
 	s.emit(spans, cut)
 	if s.sent == len(s.buf) {
-		s.buf, s.sent, s.skipRun = s.buf[:0], 0, true
+		s.reset()
+		s.skipRun = true
 		return
 	}
 	keep := min(context, s.sent)
 	s.buf = append(s.buf[:0], s.buf[s.sent-keep:]...)
-	s.sent = keep
+	s.sent, s.checked = keep, 0
 }
 
 // Idle shows as much of an unfinished line as is safe. Callers use it when no
 // input has arrived for a moment, so that prompts and progress appear.
 func (s *Stream) Idle() error {
-	if s.sent == len(s.buf) || s.key.active || len(s.engine.detector.customs) > 0 {
-		return nil // a custom regex may match anything that is still to come
+	if len(s.buf) == s.checked || s.key.active || s.namedAbove || s.engine.detector.customSpaces {
+		return nil
 	}
+	s.checked = len(s.buf)
 	plain, at := plainText(s.buf)
 	hold := s.engine.holdFrom(plain)
 	if at != nil {
@@ -209,24 +230,28 @@ func (s *Stream) Idle() error {
 func (e *Engine) holdFrom(line []byte) int {
 	hold := len(line)
 	low := lowerASCII(line)
-	for i, r := range e.detector.rules {
-		if i < firstRule {
-			continue
-		}
+	word := bytes.LastIndexAny(line, " \t") + 1 // start of the unfinished word
+	if len(e.detector.customs) > 0 {
+		hold = word
+	}
+	for _, r := range e.detector.rules[firstCustom+len(e.detector.customs):] {
 		for _, w := range r.Keywords {
 			w := lowerASCII([]byte(w))
-			for pos := 0; ; {
-				at := indexFrom(low, w, pos)
-				if at < 0 {
-					break
+			switch {
+			case !r.Context:
+				if bytes.Contains(low[word:], w) {
+					hold = min(hold, word)
 				}
-				pos = at + 1
-				if r.Context {
-					if v := valueAfter(line, at+len(w)); v < len(line) {
+			case r.SpaceSep:
+				if i := bytes.Index(low, w); i >= 0 {
+					hold = min(hold, afterLabel(line, i+len(w), true))
+				}
+			default:
+				for i := bytes.Index(low, w); i >= 0; i = indexFrom(low, w, i+1) {
+					if v := afterLabel(line, i+len(w), false); v >= 0 {
 						hold = min(hold, v)
+						break
 					}
-				} else if bytes.IndexAny(line[at:], " \t") < 0 {
-					hold = min(hold, bytes.LastIndexAny(line[:at], " \t")+1)
 				}
 			}
 		}
@@ -247,21 +272,28 @@ func (e *Engine) holdFrom(line []byte) int {
 		}
 	}
 	// Some formats start with a random part and reveal themselves only later.
-	last := bytes.LastIndexAny(line, " \t") + 1
-	if w := line[last:]; len(w) >= 8 && bytes.ContainsAny(w, "0123456789") {
-		hold = min(hold, last)
+	if w := line[word:]; len(w) >= 6 && bytes.ContainsAny(w, "0123456789") {
+		hold = min(hold, word)
 	}
 	return hold
 }
 
-// valueAfter skips the rest of a label and its separators.
-func valueAfter(line []byte, i int) int {
-	isSep := func(c byte) bool { return c == ' ' || c == '\t' || c == ':' || c == '=' }
-	for i < len(line) && !isSep(line[i]) {
+// afterLabel returns where the value behind a label begins, given a position
+// within the label, or len(line) if it has not arrived. Without spaceSep it
+// returns -1 when the label is followed by a space and then by no separator,
+// because then it is only a word.
+func afterLabel(line []byte, i int, spaceSep bool) int {
+	const separators = ":=>|"
+	for i < len(line) && line[i] != ' ' && line[i] != '\t' && bytes.IndexByte([]byte(separators), line[i]) < 0 {
 		i++
 	}
-	for i < len(line) && (isSep(line[i]) || line[i] == '>') {
+	sep := bytes.IndexByte([]byte(separators), line[i-1]) >= 0
+	for i < len(line) && bytes.IndexByte([]byte(separators+" \t"), line[i]) >= 0 {
+		sep = sep || line[i] != ' ' && line[i] != '\t'
 		i++
+	}
+	if i < len(line) && !sep && !spaceSep && !bytes.Contains(line, []byte("--")) && !bytes.Contains(line, []byte("set")) {
+		return -1
 	}
 	return i
 }

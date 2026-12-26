@@ -173,11 +173,13 @@ func (c *Config) IsBuiltinEnabled(id string) bool {
 	return enabled
 }
 
-// AllowlistRegexps compiles and returns allowlist patterns.
+// AllowlistRegexps compiles the allowlist. An entry must match a whole value:
+// if part of one were enough, a known example next to a real secret would
+// release both.
 func (c *Config) AllowlistRegexps() []*regexp.Regexp {
 	var res []*regexp.Regexp
 	for _, a := range c.Allowlist {
-		re, _ := regexp.Compile(a.Pattern) // already validated
+		re, _ := regexp.Compile("^(?:" + a.Pattern + ")$") // already validated
 		res = append(res, re)
 	}
 	return res

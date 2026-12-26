@@ -159,13 +159,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	opts := engineOptions(cfg)
 	opts.KnownValues = known
 	opts.Display.DryRun = o.dryRun
-	opts.Display.Color = cfg.Display.Color && !o.noColor && os.Getenv("NO_COLOR") == "" && isTerminal(stdout)
+	opts.Display.Color = cfg.Display.Color && !o.noColor && os.Getenv("NO_COLOR") == "" && runcmd.IsTerminal(stdout)
 	e := engine.New(opts)
 
 	if subcommand == "run" {
 		return runcmd.Run(e, argv, stdin, stdout, stderr)
 	}
-	if !isTerminal(stdin) {
+	if !runcmd.IsTerminal(stdin) {
 		// Ctrl-C reaches the whole pipeline. Keep reading so that what the
 		// command prints while it stops still arrives, redacted.
 		signal.Ignore(os.Interrupt)
@@ -193,15 +193,6 @@ func readSecretEnv(names []string) ([]string, error) {
 		values = append(values, v)
 	}
 	return values, nil
-}
-
-func isTerminal(v any) bool {
-	f, ok := v.(*os.File)
-	if !ok {
-		return false
-	}
-	info, err := f.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 func engineOptions(cfg *config.Config) engine.Options {
