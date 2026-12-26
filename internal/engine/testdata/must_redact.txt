@@ -527,3 +527,13 @@ password=<<abcDEF12&ghi{an:5}>>
 {"name":"DB_PASSWORD","value":"<<{an:14}>>"}
 map[X-Api-Key:[<<{an:19}7>>]]
 DB_PASSWORD=<<{an:14}>> ./run.sh now
+MYSQL_ROOT_PASSWORD: <<kJ8(vT2{an:3}>>
+spring.datasource.password=<<kJ8|vT2{an:3}>>
+password: <<kJ8;vT2{an:3}>>
+password: <<kJ8<vT>2{an:3}>>
+api_token: <<kJ8!vT2$q?9zL&m{an:3}2>>
+AWS Secret Access Key [None]: <<{b64:40}>>
+  cookie: '<<sid={an:20}; theme=dark>>',
+machine h.example.com login jo password <<{an:10}7>>
+"auth": "<<am86aHVudGVyMnB3OTk=>>"
+"name": "cookie", "value": "<<sid={an:20}7>>"

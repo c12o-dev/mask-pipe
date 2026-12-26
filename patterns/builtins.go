@@ -320,7 +320,7 @@ var Builtins = []Rule{
 	},
 	{
 		ID: NamedSecretID, Name: "Value labelled as a password, secret, token or key", Context: true,
-		Keywords: []string{"pass", "pwd", "secret", "token", "key", "credential", "x-amz-signature"}, Find: findNamed, MidWord: true,
+		Keywords: []string{"pass", "pwd", "secret", "token", "key", "credential", "x-amz-signature", "cookie", "authorization"}, Find: findNamed, MidWord: true,
 		Examples: []string{
 			"DB_PASSWORD=<<{an:20}>>", "      POSTGRES_PASSWORD: <<{an:19}7>>", `  password: <<{an:31}7>>`, `"api_key": "<<{an:31}7>>"`, `REDIS_PASSWORD="<<{an:3}7 {an:9}>>"`,
 			`"Env": ["POSTGRES_PASSWORD=<<{an:12}>>", "PATH=/bin"]`, "mysqldump --password=<<{an:11}7>> db", "tool --api-token <<{an:19}7>> run", "Server=x;Password=<<{an:11}7>>;Database=y",

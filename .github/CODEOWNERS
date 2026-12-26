@@ -1,4 +1,4 @@
-# The same paths as step 4 of scripts/ratchet.sh.
+# What scripts/ratchet.sh leaves to the owner, for the review screen.
 /.github/           @c12o-dev
 /scripts/           @c12o-dev
 /packaging/         @c12o-dev

@@ -21,6 +21,10 @@ output that an AI tool reads.
   not trust.
 - **Formats it does not know.** Pass such values with `--secret-env`, or add a
   `[[custom]]` pattern. `mask-pipe list-patterns` shows what is covered.
+- **Unquoted passwords that look like code.** After `password:` or
+  `password=`, about 1 in 20 generated passwords with brackets, quotes and
+  semicolons stays visible, wholly or in part; with only `!@#$%^&*`, about 1 in
+  300. `--secret-env` has no such gap.
 - **The end of a private key whose beginning is not in the input**, as with
   `tail`. Without a BEGIN marker, key lines look like any other base64.
 - **Values split over several lines**, other than private keys.
@@ -34,6 +38,7 @@ even if a label covers it now.
 
 Releases are built by GitHub Actions and carry a signed statement of origin:
 
-    gh attestation verify mask-pipe_linux_amd64.tar.gz --repo c12o-dev/mask-pipe
+    gh attestation verify mask-pipe_linux_amd64.tar.gz --repo c12o-dev/mask-pipe \
+      --signer-workflow c12o-dev/mask-pipe/.github/workflows/release.yml --source-ref refs/heads/main
 
 mask-pipe makes no network connections and sends no telemetry.

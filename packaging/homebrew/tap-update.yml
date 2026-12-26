@@ -20,6 +20,7 @@ jobs:
       - name: Write the formula for the newest release
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           set -euo pipefail
           repo=c12o-dev/mask-pipe
@@ -29,7 +30,7 @@ jobs:
           mkdir new
           gh release download "$tag" --repo "$repo" --dir new
           for f in new/*.tar.gz; do
-            gh attestation verify "$f" --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml"
+            gh attestation verify "$f" --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" --source-ref refs/heads/main
           done
           (cd new && sha256sum --check --ignore-missing checksums.txt)
           gh api "repos/$repo/contents/packaging/homebrew/formula.sh?ref=$tag" --jq .content | base64 -d >formula.sh

@@ -16,6 +16,10 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    shell: bash # with pipefail
+
 jobs:
   test:
     strategy:
@@ -88,12 +92,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # Run the script from the base branch, so that a change cannot edit the
-      # check that judges it.
+      # For information. merge.yml decides, with the script from main.
       - env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if ! git show "$BASE:scripts/ratchet.sh" >"$RUNNER_TEMP/ratchet.sh"; then
             echo "The base branch has no ratchet yet."; exit 0
           fi
-          bash "$RUNNER_TEMP/ratchet.sh" "$BASE"
+          bash "$RUNNER_TEMP/ratchet.sh" "$(git merge-base "$BASE" HEAD^2)"

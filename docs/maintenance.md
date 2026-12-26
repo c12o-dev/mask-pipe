@@ -10,23 +10,32 @@ session follows `.claude/skills/daily-maintenance/SKILL.md`.
 |---|---|---|---|
 | Checks | GitHub Actions, `ci.yml` | each change, and daily | read |
 | Maintenance | Claude, cloud session | daily | push `claude/*` branches, open pull requests |
-| Merging | GitHub Actions, `automerge.yml` | when a `claude/*` pull request passes every check | merge it, unless it is labelled `needs-owner` |
+| Merging | GitHub Actions, `merge.yml` | when CI on a `claude/*` pull request succeeds | merge it, unless `ratchet.sh` objects or it is labelled `needs-owner` |
 | Release | GitHub Actions, `release.yml` | Mondays | publish, from the environment `release` only |
 | Homebrew | GitHub Actions in `homebrew-tap` | every 6 hours | update the formula |
 | Owner | | | everything below |
 
-Claude acts through the owner's GitHub account, so GitHub cannot tell the two
-apart. What holds Claude back is therefore the required checks, not the name on
-a review.
+`merge.yml` and the `ratchet.sh` it uses always come from `main`, so a pull
+request cannot change the rules it is judged by.
+
+**What this does not protect against.** Claude acts through the owner's GitHub
+account, and GitHub cannot tell the two apart. The checks stop mistakes. They do
+not stop a session that ignores its instructions and uses the owner's rights
+directly, for example to merge by hand or to push a branch with a workflow that
+publishes a release. Two things limit that damage: published releases cannot be
+changed afterwards, and Homebrew and anyone who runs the command in `SECURITY.md`
+accept only files built by `release.yml` on `main`.
 
 ## What needs the owner
 
 `scripts/ratchet.sh` detects these, and the pull request then waits:
 
+- any file other than Go code, documentation and test data: workflows, scripts,
+  packaging, dependencies (also Dependabot's updates), and these rules
 - removing a pattern, or a line from `must_redact.txt` or `ordinary_output.txt`
-- raising the false-positive limit, or removing mutants
-- workflows, scripts, packaging, dependencies, and these rules
-- new use of the network, other programs, or `unsafe`
+- removing or editing a line of an existing test; adding tests is fine
+- a package not imported before, or new use of the network, other programs or
+  `unsafe`
 
 These it cannot detect. Claude must leave them to the owner all the same:
 
@@ -51,9 +60,10 @@ To pause everything: turn off the scheduled session, or open an issue labelled
 ## Settings this relies on
 
 1. The Claude GitHub App is installed on this repository.
-2. A ruleset for `main`: pull request required; required checks `test` on the
-   three systems, `fuzz`, `mutants`, `vulnerabilities`, `ratchet`; no force push;
-   the owner may bypass, for the cases above. Auto-merge and squash merging are allowed in the repository settings.
+2. A ruleset for `main`: pull request required; required checks `test (ubuntu-latest)`,
+   `test (macos-latest)`, `test (windows-latest)`, `mutants` and
+   `vulnerabilities`; no force push. `ratchet` is not required, so that the owner
+   can merge what it points out.
 3. An environment `release`, limited to `main`. With the owner as required
    reviewer, each release waits for approval.
 4. Immutable releases are on, and the labels `release-hold` and `needs-owner` exist.

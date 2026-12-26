@@ -29,7 +29,8 @@ that nothing shaped like a key enters the repository.
 2. A secret is shown that should not be (issue, fuzz finding, own discovery).
 3. A vulnerability in a dependency or in Go that affects mask-pipe.
 4. A pull request of yours that is not finished.
-5. A Dependabot update: read what changed upstream, not only the version.
+5. A Dependabot update: read what changed upstream, not only the version, and
+   leave your finding as a comment. Merging it is the owner's.
 6. **Monday to Thursday, new work.** Take turns:
    - *Formats:* check the three rules with the oldest `Verified` date against
      their source, or add one format that a widely used service documents.
@@ -65,8 +66,8 @@ Run before pushing:
 - If `ratchet.sh` fails, or something on the list "These it cannot detect"
   applies, the owner decides: open the pull request with the label `needs-owner`
   and say in one sentence what there is to decide.
-- Otherwise open it without the label. `automerge.yml` merges it once every check
-  has passed. Do not merge by hand.
+- Otherwise open it without the label. `merge.yml` merges it once CI has
+  succeeded. Never merge by hand.
 - In the pull request, say what was wrong, what is different now, and how you
   know. Wait for the checks, and repair what they find.
 - Never disable, skip or loosen a check to get through. Never push to `main`,

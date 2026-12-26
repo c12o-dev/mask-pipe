@@ -32,6 +32,11 @@ var mutants = []mutant{
 	{"key: a log entry around each line", privateKey, "k.tail != \"\" && tailOf(plain[m[1]:]) == k.tail", "false"},
 	{"key: material after the marker on the same line", privateKey, "end += inlineBody(tail)", ""},
 	{"key: another block ends a key", privateKey, "} else if otherBegin.Match(plain) {", "} else if false {"},
+	{"key: digests are not key material", privateKey, "if isHash(plain[start:m[1]]) {", "if false {"},
+	{"key: paths do not vanish", privateKey, "k.sure = k.sure || hasAllClasses(plain[start:end])", "k.sure = true"},
+	{"key: line numbers in front change width", privateKey, "\t\t\tk.prefix = start\n", ""},
+	{"key: wrapped base64 of a key", privateKey, "k.beginEncoded(plain)", ""},
+	{"stream: a pause holds back values in a list", stream, "return i + m[1]", "_ = m"},
 	{"stream: a pause holds back labelled values", stream, "hold = min(hold, v)", ""},
 	{"stream: a pause holds back values after a space", stream, "hold = min(hold, afterLabel(line, i+len(w), true))", ""},
 	{"stream: a pause holds back tokens", stream, "if bytes.Contains(low[word:], w) {", "if false {"},
@@ -50,6 +55,7 @@ var mutants = []mutant{
 	{"detect: overlapping matches merge", detect, "last.end = max(last.end, s.end)", "_ = last"},
 	{"context: placeholders are not secrets", context, "if placeholder.Match(v) || pathLike.Match(v) {", "if false {"},
 	{"context: identifiers are not secrets", context, "return len(v) >= 12 && looksRandom(v)", "return true"},
+	{"context: generated passwords", context, "if !codeLike.Match(v) && mixed(v) {", "if false {"},
 	{"context: '/' in a URL password", context, "end = lastAt //", "continue //"},
 }
 
@@ -74,6 +80,17 @@ func main() {
 		}
 		fmt.Printf(format+"\n", args...)
 	}
+	// A test that always fails would seem to catch everything.
+	runTests := func(dir string) ([]byte, error) {
+		cmd := exec.Command("go", "test", "-short", "-vet=off", "-failfast", "-timeout", "60s", "./internal/engine")
+		cmd.Dir = dir
+		return cmd.CombinedOutput()
+	}
+	if out, err := runTests(src); err != nil {
+		fmt.Printf("the tests fail without any mutant:\n%s", out)
+		os.RemoveAll(work)
+		os.Exit(1)
+	}
 	for i, m := range mutants {
 		wg.Go(func() {
 			slots <- struct{}{}
@@ -88,9 +105,7 @@ func main() {
 				return
 			}
 			check(os.WriteFile(path, []byte(strings.Replace(string(code), m.old, m.new, 1)), 0o600))
-			cmd := exec.Command("go", "test", "-short", "-vet=off", "-failfast", "-timeout", "60s", "./internal/engine")
-			cmd.Dir = dir
-			out, err := cmd.CombinedOutput()
+			out, err := runTests(dir)
 			switch {
 			case err == nil:
 				report(true, "SURVIVED  %s: no test fails without it", m.breaks)

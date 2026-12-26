@@ -17,7 +17,7 @@ valuable target in the project: whoever controls it reaches every user.
    the commit is a day old. Nobody needs to push tags.
 2. **Archives are built by a short script** around `go build`, twice, and
    compared. GoReleaser is dropped: it is a large program with write access,
-   for something 45 lines do. Archive names stay the same.
+   for something a short script does. Archive names stay the same.
 3. **Only the `publish` job can write**, it runs in the environment `release`,
    and it holds no long-lived secret. Files carry a build attestation.
 4. **The Homebrew tap pulls** new versions with its own token, after verifying

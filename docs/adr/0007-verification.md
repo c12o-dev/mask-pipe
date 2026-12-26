@@ -19,7 +19,7 @@ Used, because each found a real defect or gap while 0.2 was built:
 | Bounded exhaustive check of the real code | Every sequence of up to 5 line kinds through the key state machine. Found keys shown after a change of log prefix. |
 | Fuzzing of stated properties (Go's own) | Found a crash on invalid UTF-8 and a token shown after a cut escape code. |
 | Every cut position | Each example paused or cut at each byte. |
-| Mutants | 27 deliberate breakages. Found three guarantees that no test guarded. |
+| Mutants | 33 deliberate breakages. Found four guarantees that no test guarded. |
 | Independent adversarial review | A fresh agent that must prove each finding with a run. Found 15 defects, among them keys inside JSON logs. |
 | Ratchet | Promises, limits and mutants can only grow without the owner. |
 

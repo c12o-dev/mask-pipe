@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -105,5 +106,42 @@ func TestMustRedact(t *testing.T) {
 	}
 	if n < 400 {
 		t.Errorf("only %d lines; was the file truncated?", n)
+	}
+}
+
+// Passwords as generators make them, in the layouts that show them unquoted.
+// Some look like code and stay visible; this keeps their number small.
+func TestGeneratedPasswords(t *testing.T) {
+	const letters = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	const perLayout = 3000
+	rng := newRand()
+	for symbols, maxShown := range map[string]int{"!@#$%^&*": 30, "!@#$%^&*()-_=+[]{}|;:,.<>?/~": 210} {
+		for _, layout := range []string{"password: %s", "spring.datasource.password=%s", "  MYSQL_ROOT_PASSWORD: %s"} {
+			var in, out strings.Builder
+			var passwords []string
+			for range perLayout {
+				var p []byte
+				for range 20 {
+					from := letters
+					if rng.IntN(5) == 0 {
+						from = symbols
+					}
+					p = append(p, from[rng.IntN(len(from))])
+				}
+				passwords = append(passwords, string(p))
+				fmt.Fprintf(&in, layout+"\n", p)
+			}
+			out.WriteString(redact(t, New(defaults()), in.String()))
+			shown := 0
+			for i, line := range strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n") {
+				if leaks(line, passwords[i], 6) != "" {
+					shown++
+				}
+			}
+			t.Logf("%s with %s: %d of %d shown", layout, symbols, shown, perLayout)
+			if shown > maxShown {
+				t.Errorf("%s with %s: %d of %d shown, limit %d", layout, symbols, shown, perLayout, maxShown)
+			}
+		}
 	}
 }

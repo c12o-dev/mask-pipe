@@ -26,7 +26,7 @@ prints private keys in several situations listed under "Fixed".
 
 ### Added
 
-- 73 more kinds of secret, among them keys for Anthropic, OpenAI, Google, Slack,
+- 75 more kinds of secret, among them keys for Anthropic, OpenAI, Google, Slack,
   npm, GitLab, PyPI, Hugging Face, SendGrid, Vault and Terraform; AWS session
   tokens; and values labelled as a password, secret, token or key.
 - `mask-pipe run -- <command>` redacts stdout and stderr and keeps the exit code.

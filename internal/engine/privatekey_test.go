@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/base64"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -259,5 +260,73 @@ func TestPrivateKeyRuleCanBeDisabled(t *testing.T) {
 	in := "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n"
 	if got := redact(t, New(Options{}), in); got != in {
 		t.Errorf("got %q", got)
+	}
+}
+
+// Encoding tools wrap their output, so the key goes on after the first line.
+func TestWrappedEncodingOfPrivateKey(t *testing.T) {
+	rng := newRand()
+	for _, width := range []int{64, 76} {
+		pem := "-----BEGIN RSA PRIVATE KEY-----\n" + b64(rng, 1500) + "\n-----END RSA PRIVATE KEY-----\n"
+		var lines []string
+		for enc := base64.StdEncoding.EncodeToString([]byte(pem)); enc != ""; {
+			n := min(width, len(enc))
+			lines, enc = append(lines, enc[:n]), enc[n:]
+		}
+		got := redact(t, New(defaults()), "before\n"+strings.Join(lines, "\n")+"\nafter this\n")
+		if want := "before\n[REDACTED:encoded_private_key]\nafter this\n"; got != want {
+			t.Errorf("width %d: got\n%s", width, got)
+		}
+	}
+}
+
+// Line numbers grow from "9:" to "10:", and timestamps drop trailing zeros.
+func TestPrivateKeyBehindPrefixOfChangingWidth(t *testing.T) {
+	rng := newRand()
+	for _, last := range []int{4, 24, 60} {
+		for _, prefix := range []func(i int) string{
+			func(i int) string { return fmt.Sprintf("%d:", i) },
+			func(i int) string { return "2026-12-26T10:00:00." + strings.Repeat("7", 1+i*5%9) + "Z " },
+		} {
+			body := b64(rng, 9*64+last)
+			var in strings.Builder
+			for i := range 11 {
+				l := "-----BEGIN PRIVATE KEY-----"
+				if i > 0 {
+					l = body[(i-1)*64 : min(i*64, len(body))]
+				}
+				in.WriteString(prefix(i) + l + "\n")
+			}
+			out := redact(t, New(defaults()), in.String())
+			if l := leaks(out, body, 4); l != "" && (last > 4 || strings.HasPrefix(prefix(1), "1:")) {
+				t.Errorf("last line of %d: shows %q in\n%s", last, l, out)
+			}
+		}
+	}
+}
+
+// A digest on a line of its own could be a key line, but not this long after a
+// marker that nothing followed.
+func TestMentionOfMarkerIsForgotten(t *testing.T) {
+	log := "missing -----BEGIN PRIVATE KEY-----\n" + strings.Repeat("still working on it ...\n", 10) + "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\n"
+	got := redact(t, New(defaults()), log)
+	if want := strings.Replace(log, "-----BEGIN PRIVATE KEY-----", "[REDACTED:pem_private_key]", 1); got != want {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+// Lines may only vanish without a label when they certainly belong to a key.
+func TestPathAfterMentionDoesNotVanish(t *testing.T) {
+	got := redact(t, New(defaults()), "missing -----BEGIN PRIVATE KEY-----\nusr/local/share/verylongdirectoryname/another\nnext step\n")
+	if want := strings.Repeat("[REDACTED:pem_private_key]\n", 2) + "next step\n"; got != "missing "+want {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestHashesAfterMentionOfMarkerStayVisible(t *testing.T) {
+	const log = "\n53f411e7a1b2c3d4e5f60718293a4b5c6d7e8f90\ncommit 0fda1f6aa1b2c3d4e5f60718293a4b5c6d7e8f91\nall done\n"
+	got := redact(t, New(defaults()), "error: expected -----BEGIN PRIVATE KEY----- in tls.key"+log)
+	if want := "error: expected [REDACTED:pem_private_key] in tls.key" + log; got != want {
+		t.Errorf("got\n%s", got)
 	}
 }

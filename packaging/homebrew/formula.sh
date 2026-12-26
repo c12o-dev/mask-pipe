@@ -13,15 +13,19 @@ sha() {
   echo "$s"
 }
 arch() {
+  local sum
+  sum=$(sha "$2") || exit 1
   cat <<EOF
     on_$1 do
       url "https://github.com/c12o-dev/mask-pipe/releases/download/v$version/mask-pipe_$2.tar.gz"
-      sha256 "$(sha "$2")"
+      sha256 "$sum"
     end
 EOF
 }
-mac_intel=$(arch intel darwin_amd64) mac_arm=$(arch arm darwin_arm64)
-linux_intel=$(arch intel linux_amd64) linux_arm=$(arch arm linux_arm64)
+mac_intel=$(arch intel darwin_amd64) || exit 1
+mac_arm=$(arch arm darwin_arm64) || exit 1
+linux_intel=$(arch intel linux_amd64) || exit 1
+linux_arm=$(arch arm linux_arm64) || exit 1
 cat <<EOF
 class MaskPipe < Formula
   desc "Redact secrets from terminal output"

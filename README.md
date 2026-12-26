@@ -2,10 +2,6 @@
 
 **Real-time secret masking for your terminal. Pipe it, mask it, done.**
 
-<p align="center">
-  <img src="docs/assets/demo.gif" alt="mask-pipe demo" width="700">
-</p>
-
 TruffleHog guards your code. secretlint guards your commits. **mask-pipe guards your screen.**
 
 ```
@@ -63,7 +59,7 @@ mask-pipe list-patterns
 
 ## What It Redacts
 
-81 built-in patterns in three layers:
+83 built-in patterns in three layers:
 
 | Layer | Examples |
 |---|---|
@@ -73,7 +69,7 @@ mask-pipe list-patterns
 
 **Private keys** are hidden from the BEGIN marker on, even if the output is cut short, wrapped in JSON, or prefixed by container names.
 
-Ordinary output is left alone: hashes, UUIDs, certificates, public keys and source code pass. Of a million lines of the Go source tree, about 30 change, many of them test credentials.
+Ordinary output is left alone: hashes, UUIDs, certificates, public keys and source code pass. Of a million lines of the Go source tree, about 35 change, many of them test credentials.
 
 ### What it does not do
 
@@ -128,7 +124,7 @@ mklogs() { mask-pipe run -- kubectl logs "$@"; }
 | **What it protects** | Terminal output | Git repos & logs | Files & commits | CI logs |
 | **When it runs** | Real-time (pipe) | Post-hoc scan | Pre-commit hook | CI runtime |
 | **Works locally** | Yes | Yes | Yes | No (CI only) |
-| **Built-in patterns** | 81 | 800+ | 30+ | Manual only |
+| **Built-in patterns** | 83 | 800+ | 30+ | Manual only |
 | **Designed for** | Screen sharing, logs, AI tools | Secret discovery | Commit prevention | CI log redaction |
 
 These tools are **complementary, not competing.** A solid setup uses all of them.

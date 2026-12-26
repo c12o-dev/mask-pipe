@@ -18,6 +18,10 @@ permissions:
 concurrency:
   group: release
 
+defaults:
+  run:
+    shell: bash # with pipefail
+
 jobs:
   plan:
     runs-on: ubuntu-latest

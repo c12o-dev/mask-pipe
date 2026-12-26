@@ -33,7 +33,7 @@ below are therefore written so that a machine can try to break them.
 engine on every sequence of up to five lines drawn from fourteen kinds of line
 (579,194 sequences). The fuzz tests sample; a pass is evidence, not proof.
 `go run ./internal/mutants` shows that these tests can fail: it breaks the code
-in 27 ways and requires a test to notice each one.
+in 33 ways and requires a test to notice each one.
 
 ### Lines
 
