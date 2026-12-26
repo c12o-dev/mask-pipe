@@ -3,10 +3,10 @@
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor
 version may change behaviour; such changes are listed under "Changed".
 
-Merging a new version heading into `main` requests a release; see
+Turning "Unreleased" into a version heading on `main` requests a release; see
 [docs/maintenance.md](docs/maintenance.md).
 
-## [0.2.0] - unreleased
+## [Unreleased]
 
 The detection engine is rebuilt. If you use mask-pipe 0.1, please update: it
 prints private keys in several situations listed under "Fixed".

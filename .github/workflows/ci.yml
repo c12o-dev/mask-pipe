@@ -93,5 +93,7 @@ jobs:
       - env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          git show "$BASE:scripts/ratchet.sh" >"$RUNNER_TEMP/ratchet.sh"
+          if ! git show "$BASE:scripts/ratchet.sh" >"$RUNNER_TEMP/ratchet.sh"; then
+            echo "The base branch has no ratchet yet."; exit 0
+          fi
           bash "$RUNNER_TEMP/ratchet.sh" "$BASE"
