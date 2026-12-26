@@ -1,7 +1,7 @@
 # 001 — CLI Interface
 
 - **Status:** draft
-- **Last updated:** 2026-04-16
+- **Last updated:** 2026-12-26
 
 ## Summary
 
@@ -23,16 +23,14 @@ When invoked with no subcommand, mask-pipe operates in **filter mode**: it reads
 $ <some-command> | mask-pipe [flags]
 ```
 
-**Input:**
-- `stdin` — the raw byte stream to filter
-- mask-pipe MUST operate line-by-line to preserve streaming behavior (e.g., `tail -f`)
-- **Exception:** multi-line patterns (e.g., PEM private keys) use begin/end marker buffering. Lines between a begin marker and its corresponding end marker are accumulated before matching. A safety limit (100 lines or 64KB) prevents unbounded buffering; if exceeded, buffered lines are flushed unmodified and a warning is written to stderr. See [ADR 0004](../adr/0004-multiline-buffering.md).
-- Lines MAY exceed the default `bufio.MaxScanTokenSize` (64KB); mask-pipe MUST handle lines up to at least 1MB without crashing
+**Input:** `stdin`, the raw byte stream to filter.
 
 **Output:**
-- `stdout` — the masked byte stream
-- `stderr` — diagnostic output only (warnings, dry-run markers). MUST NOT interleave with normal output.
-- Output MUST be flushed after each input line to preserve streaming latency
+- `stdout` — the redacted byte stream. [005-engine.md](005-engine.md) states what is guaranteed about it.
+- `stderr` — diagnostic output only (warnings and errors)
+- Each complete line MUST be written as soon as it is read. After a pause of 100 ms, the safe part of an unfinished line, such as a prompt, MUST be written too.
+
+**Interrupts:** Ctrl-C reaches the whole pipeline. If stdin is not a terminal, mask-pipe ignores it and ends when its input does, so that what the command prints while stopping is still redacted.
 
 **Exit codes:**
 - `0` — normal termination (stdin closed)
@@ -44,11 +42,12 @@ $ <some-command> | mask-pipe [flags]
 
 | Flag | Default | Description |
 |---|---|---|
-| `--config <path>` | `~/.mask-pipe.toml` or `$XDG_CONFIG_HOME/mask-pipe/config.toml` | Path to TOML config file. If the file does not exist, mask-pipe uses built-in defaults and continues (not a fatal error). |
-| `--dry-run` | `false` | Do not replace matches; highlight them in the output (with ANSI color if stdout is a TTY). Useful for previewing what would be masked. |
+| `--config <path>` | see [003](003-config-format.md) | Path to TOML config file. If it does not exist, mask-pipe exits with `1`: continuing would silently drop the user's own patterns. |
+| `--secret-env <name>` | — | Also redact the value of this environment variable, wherever it appears, including its base64, URL-encoded and JSON-escaped forms. Repeatable. An unset variable or a value under 4 characters is an error (exit `1`). |
+| `--dry-run` | `false` | Do not replace matches; mark them (with ANSI color if stdout is a TTY). This prints the secrets. |
 | `--no-color` | `false` (auto) | Disable ANSI color output. Auto-enabled when stdout is not a TTY, or when `NO_COLOR` env var is set. |
-| `--mask-char <char>` | `*` | Override the masking character from config. |
-| `--show-tail <N>` | From config (default `4`) | Show the last N characters of each masked value. Set to `0` to mask entirely. |
+| `--mask-char <char>` | — | Draw each secret as eight of this character instead of a label. |
+| `--show-tail <N>` | `0` | Show up to the last N characters of each secret, never more than a quarter of it, and never for private keys or `--secret-env` values. |
 | `--help` / `-h` | — | Print help and exit `0`. |
 | `--version` / `-V` | — | Print version and exit `0`. |
 | `--strict` | `false` | (v2) Enable the high-recall pattern set for aggressive matching. Reserved. |
@@ -56,24 +55,34 @@ $ <some-command> | mask-pipe [flags]
 ### Subcommands
 
 ```
+mask-pipe run -- <cmd>   — Run a command and redact its stdout and stderr
 mask-pipe doctor         — Diagnose configuration and patterns
 mask-pipe list-patterns  — Print all active built-in and custom patterns
 mask-pipe version        — Print version and build info
 ```
+
+#### `mask-pipe run`
+
+`mask-pipe [flags] run [flags] [--] <command> [args...]`
+
+- The command inherits stdin and the environment. Its stdout and stderr are redacted and written to the matching stream. If both lead to the same place, their order is kept; otherwise it is not.
+- Exit code: that of the command; `128 + n` if it was ended by signal n; `127` if it was not found, `126` if it could not be started; `1` if output could not be written and the command succeeded.
+- `SIGTERM` and `SIGHUP` are passed on to the command, and `SIGINT` if no terminal is involved. Signals that were ignored at the start stay ignored, so `nohup` works.
+- The command sees pipes, not a terminal. The limits in [004-shell-integration.md](004-shell-integration.md) apply.
 
 #### `mask-pipe doctor`
 
 Runs self-diagnostic checks and prints a report to stdout. Exit `0` if all checks pass, `1` otherwise.
 
 Checks:
-- Config file exists and is parseable (or gracefully absent)
+- Config file exists and is parseable (or gracefully absent), and all its settings have an effect
 - All custom regex patterns compile
 - Built-in patterns are enabled as expected
-- stdout is writable
+- Self-test: every built-in pattern redacts freshly generated examples of its format
 
 #### `mask-pipe list-patterns`
 
-Prints a table of active patterns: name, source (builtin / custom), regex, sample match. For debugging custom configs.
+Prints a table of patterns: ID, source (builtin / custom), status, what it detects, regex. For debugging custom configs.
 
 #### `mask-pipe version`
 

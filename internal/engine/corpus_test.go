@@ -6,8 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/c12o-dev/mask-pipe/patterns"
 )
 
 func TestOrdinaryOutputIsUntouched(t *testing.T) {
@@ -72,5 +75,35 @@ func TestFalsePositivesOnGoSource(t *testing.T) {
 	t.Logf("%d of %d lines changed, %.0f per million", hits, lines, rate)
 	if rate > maxPerMillion {
 		t.Errorf("limit is %d per million:\n%s", maxPerMillion, strings.Join(examples, "\n"))
+	}
+}
+
+// TestMustRedact replays every line that was ever promised to be redacted.
+func TestMustRedact(t *testing.T) {
+	data, err := os.ReadFile("testdata/must_redact.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rng := newRand()
+	e := New(defaults())
+	n := 0
+	for tmpl := range strings.Lines(string(data)) {
+		tmpl = strings.TrimSuffix(tmpl, "\n")
+		if tmpl == "" || strings.HasPrefix(tmpl, "# ") {
+			continue
+		}
+		n++
+		line, start, end := patterns.Expand(tmpl, rng)
+		if start < 0 || end <= start {
+			t.Errorf("%q does not mark its secret", tmpl)
+			continue
+		}
+		covered := slices.ContainsFunc(spansOf(e, line), func(s span) bool { return s.start <= start && s.end >= end })
+		if !covered {
+			t.Errorf("shows a secret: %q", line)
+		}
+	}
+	if n < 400 {
+		t.Errorf("only %d lines; was the file truncated?", n)
 	}
 }

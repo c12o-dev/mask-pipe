@@ -1,7 +1,7 @@
 # 003 — Configuration File Format
 
 - **Status:** draft
-- **Last updated:** 2026-04-16
+- **Last updated:** 2026-12-26
 
 ## Summary
 
@@ -28,14 +28,8 @@ If none exist, mask-pipe runs with built-in defaults — this is NOT an error.
 # Toggle individual built-in patterns. All enabled by default.
 # Pattern IDs are stable; see docs/specs/002-pattern-library.md.
 [builtin]
-aws_access_key   = true
-aws_secret_key   = true
-github_token     = true
-github_pat       = true
-stripe_key       = true
-jwt              = true
-db_url_password  = true
-pem_private_key  = true
+jwt          = false
+named_secret = false   # values labelled as password, token, ...
 
 # Custom patterns. Each [[custom]] entry adds one pattern.
 [[custom]]
@@ -51,11 +45,11 @@ pattern = 'https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[a-zA-Z0-9]+
 
 # Display settings apply globally.
 [display]
-mask_char = "*"    # Character used for masking
-show_tail = 4      # Number of trailing chars to preserve (0 = full mask)
+# mask_char = "*"  # Draw secrets as this character. Default: a label
+show_tail = 0      # Number of trailing chars to show, at most a quarter
 color     = true   # Highlight masked regions with ANSI red (only when stdout is a TTY)
 
-# Allowlist: strings matching these regexes are NEVER masked, even if patterns match.
+# Allowlist: a value that one of these regexes matches completely is NEVER redacted.
 # Useful for known-safe test values, e.g., AWS example keys in docs.
 [[allowlist]]
 name    = "aws-doc-example"
@@ -91,13 +85,13 @@ Global display settings:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `mask_char` | string | `"*"` | Character used in masks. Must be a single Unicode character. |
-| `show_tail` | int | `4` | Number of trailing chars preserved. `0` = full mask. |
+| `mask_char` | string | unset | Draw each secret as eight of this character. Unset: `[REDACTED:<id>]`. |
+| `show_tail` | int | `0` | Show up to this many trailing characters, at most a quarter of the value. |
 | `color` | bool | `true` | Emit ANSI color codes when stdout is a TTY. `false` disables colors globally. |
 
 #### `[[allowlist]]`
 
-Array of regex patterns. If an input match also matches ANY allowlist pattern, it is NOT masked. Useful for documented example credentials.
+Array of regex patterns. A match is NOT redacted if an allowlist pattern matches it completely. Matching a part is not enough, because a known example next to a real secret would then release both. Useful for documented example credentials.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -107,18 +101,18 @@ Array of regex patterns. If an input match also matches ANY allowlist pattern, i
 ### Loading semantics
 
 - Configs are loaded once at startup. No hot reload.
-- Unknown top-level tables or fields are silently ignored (forward compatibility)
+- Unknown tables, fields or `[builtin]` IDs are reported on stderr and otherwise ignored
 - Invalid TOML syntax → exit `1` with a parse error pointing to the line number
 - Invalid regex in `[[custom]]` or `[[allowlist]]` → exit `1` with the pattern name and regex error
 - Duplicate pattern names (across `[[custom]]` entries) → exit `1` with both line numbers
 
 ### Precedence order (at match time)
 
-For each line of input:
+1. Find the matches of all enabled patterns on the original line.
+2. Drop those that an allowlist entry matches completely.
+3. Join overlapping matches and redact each result once. A `[[custom]]` pattern decides the label or replacement over a built-in one.
 
-1. Find all matches from active built-in patterns and all `[[custom]]` patterns
-2. For each match, check against all `[[allowlist]]` entries. If any allowlist entry matches the same span, skip masking.
-3. Apply masking to remaining matches, longest match first (to avoid overlapping rewrites)
+A custom pattern that can match a space keeps unfinished lines, such as prompts, from being shown early.
 
 ### Environment variables
 
@@ -126,7 +120,6 @@ For each line of input:
 |---|---|
 | `MASK_PIPE_CONFIG` | Override config file path |
 | `NO_COLOR` | Disable ANSI colors (standard, overrides `[display].color`) |
-| `MASK_PIPE_DEBUG` | Enable verbose diagnostic output to stderr |
 
 ## Non-goals
 

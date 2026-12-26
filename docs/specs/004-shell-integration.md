@@ -1,7 +1,7 @@
 # 004 — Shell Integration Policy
 
 - **Status:** draft
-- **Last updated:** 2026-04-16
+- **Last updated:** 2026-12-26
 
 ## Summary
 
@@ -25,6 +25,14 @@ This is the primary, documented usage. It is:
 - **Transparent** — users see exactly when masking is applied
 - **Composable** — works with any command that writes to stdout
 - **Preserves TTY for the upstream command** — since mask-pipe only reads the pipe, the upstream command's own TTY (if any) is unaffected; only mask-pipe's own stdout-to-terminal connection is a pipe from the shell's perspective
+
+### Also recommended: `mask-pipe run`
+
+```bash
+mask-pipe run -- <command>
+```
+
+Redacts stderr as well, keeps the exit code, and needs no `2>&1` or `PIPESTATUS`. It uses pipes, not a PTY, so the limits below apply to it too.
 
 ### Acceptable: shell function wrappers for non-interactive commands
 
@@ -86,7 +94,7 @@ This mode:
 - The explicit-pipe default already covers the primary use cases (screen sharing, log review)
 - Risk of breaking edge cases (vim, tmux-in-tmux) requires extensive testing
 
-The design is reserved, not committed. It will be specified in a future `005-pty-proxy-shell.md` when implementation begins.
+The design is reserved, not committed. It will be specified in a future spec when implementation begins.
 
 ### Commands users MUST NOT wrap
 

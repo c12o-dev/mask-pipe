@@ -1,0 +1,43 @@
+# Copy to .github/workflows/update.yml in c12o-dev/homebrew-tap.
+#
+# The tap pulls new versions by itself. mask-pipe's release workflow therefore
+# needs no token for this repository (mask-pipe issue #31).
+name: Update mask-pipe
+
+on:
+  schedule:
+    - cron: '43 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write the formula for the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=c12o-dev/mask-pipe
+          tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+          version=${tag#v}
+          grep -q "version \"$version\"" mask-pipe.rb && { echo "up to date: $version"; exit 0; }
+          mkdir new
+          gh release download "$tag" --repo "$repo" --dir new
+          for f in new/*.tar.gz; do
+            gh attestation verify "$f" --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml"
+          done
+          (cd new && sha256sum --check --ignore-missing checksums.txt)
+          gh api "repos/$repo/contents/packaging/homebrew/formula.sh?ref=$tag" --jq .content | base64 -d >formula.sh
+          bash formula.sh "$version" new/checksums.txt >mask-pipe.rb
+          rm -r new formula.sh
+          ruby -c mask-pipe.rb
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add mask-pipe.rb
+          git commit -m "mask-pipe $version"
+          git push

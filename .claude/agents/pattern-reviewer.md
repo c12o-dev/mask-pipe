@@ -27,13 +27,13 @@ You receive:
    - If counts are insufficient or examples are clearly synthetic filler, reject with a clear "needs more examples" verdict.
 
 2. **Check regex hygiene.**
-   - Anchors: does the pattern use `\b` or explicit delimiters to avoid accidental mid-string matches?
+   - Anchors: `^`, `$` and `\b` are not allowed; the engine checks boundaries. Does `EndWord` need to be set?
    - Length bounds: are character-class repetitions bounded (`{16}`, not `+`)? Unbounded `.+` style is a red flag.
    - Case sensitivity: does the pattern specify `(?i)` intentionally, or is it accidentally case-insensitive?
    - Greedy vs. lazy: for patterns spanning delimiters (e.g., JWT), lazy matching is usually required.
 
 3. **Run the pattern against the realistic non-secret corpus.**
-   - Read `patterns/testdata/realistic_corpus.txt` if it exists
+   - Read `internal/engine/testdata/ordinary_output.txt` if it exists
    - Grep the corpus with the proposed regex
    - If ANY match is found, the pattern has false positives against realistic text. Report every hit with line number and context.
 
@@ -76,7 +76,7 @@ one of: **accept** | **needs-work** | **reject**
 - Failures: <list lines that matched when they shouldn't have>
 
 ### Realistic corpus test
-- Corpus file: patterns/testdata/realistic_corpus.txt
+- Corpus file: internal/engine/testdata/ordinary_output.txt
 - Matches found: <count, or "0">
 - If >0: list each hit with line number and surrounding context
 
@@ -88,7 +88,7 @@ one of: **accept** | **needs-work** | **reject**
 
 - **Do not write files.** This is a read-only analysis. All findings go in the returned report.
 - **Do not propose code changes beyond the regex itself.** Your scope is the pattern, not the engine.
-- **Be specific about failures.** "This has false positives" is useless; "line 47 of realistic_corpus.txt matches your regex: `X = abcdef...`" is actionable.
+- **Be specific about failures.** "This has false positives" is useless; "line 47 of ordinary_output.txt matches your regex: `X = abcdef...`" is actionable.
 - **Treat the corpus as authoritative.** If the corpus is missing or too small, say so and recommend expanding it before accepting the pattern.
 
 ## Gotchas

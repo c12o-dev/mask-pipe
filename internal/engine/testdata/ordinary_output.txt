@@ -1,3 +1,4 @@
+# Ordinary output that must pass unchanged. Like must_redact.txt, only grows.
 $ git log --oneline -3
 0fda1f6 Merge pull request #38 from c12o-dev/docs/readme-demo-gif
 312620e docs: embed demo GIF in README

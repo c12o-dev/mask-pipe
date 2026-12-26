@@ -17,6 +17,7 @@ This directory contains the canonical specifications for `mask-pipe`. Specs desc
 | 002 | [002-pattern-library.md](002-pattern-library.md) | Built-in patterns, precision requirements |
 | 003 | [003-config-format.md](003-config-format.md) | TOML configuration file schema |
 | 004 | [004-shell-integration.md](004-shell-integration.md) | Recommended patterns, TTY preservation rules |
+| 005 | [005-engine.md](005-engine.md) | What the engine guarantees for any input |
 
 ## Spec format
 

@@ -1,0 +1,71 @@
+# 005 — Redaction Engine
+
+- **Status:** draft
+- **Last updated:** 2026-12-26
+
+## Summary
+
+States what the engine in `internal/engine` guarantees for any input, and how
+each guarantee is checked. [002](002-pattern-library.md) defines what counts as
+a secret; this spec defines how the stream around it behaves.
+
+## Motivation
+
+Version 0.1 printed private keys when they were cut short, because running out
+of buffer space released the buffer. The failures were not in the patterns but
+in the stream handling, where example-based tests did not look. The guarantees
+below are therefore written so that a machine can try to break them.
+
+## Specification
+
+### Guarantees
+
+| # | For any input | Checked by |
+|---|---|---|
+| G1 | The output MUST NOT depend on how the input is divided into reads. | `FuzzOutputDoesNotDependOnChunks` |
+| G2 | Bytes outside a redacted value MUST appear once, unchanged and in order. Only lines that are certainly key material may vanish. | `FuzzEverythingElseIsPreserved`, `TestPrivateKeyAllSequences` |
+| G3 | After a private key marker, key material MUST NOT be shown, wherever the input is cut. | `TestPrivateKeyCutAnywhere`, `TestPrivateKeyAllSequences` |
+| G4 | An unfinished line MAY be shown after a pause, but never a part of it that can still become a secret. | `TestPausesNeverRevealASecret`, `FuzzTokenIsNeverShown` |
+| G5 | Memory MUST be bounded, and time MUST grow linearly with the input. | `TestOverlongLines`, `TestCraftedLinesAreNotSlow` |
+| G6 | If a limit is reached, the engine MUST redact more, not less. | `TestOverlongLines` |
+
+`TestPrivateKeyAllSequences` is exhaustive within its bound: it runs the real
+engine on every sequence of up to five lines drawn from fourteen kinds of line
+(579,194 sequences). The fuzz tests sample; a pass is evidence, not proof.
+`go run ./internal/mutants` shows that these tests can fail: it breaks the code
+in 27 ways and requires a test to notice each one.
+
+### Lines
+
+- A line ends at `\n` or `\r`. Terminal escapes are ignored for matching and
+  kept in the output. Colour changes inside a redacted value follow the label.
+- When input pauses for 100 ms, the safe part of an unfinished line is shown.
+  A custom pattern that can match a space disables this, since any later text
+  could complete a match.
+- A line of 1 MiB without a break is processed in pieces that overlap by 64 KiB.
+
+### Private keys
+
+- A marker opens a key. An END marker, a marker of another kind of block, 8
+  ordinary lines without any key material, or 200 after some, close it.
+- While a key is open, a line that holds nothing but the next piece of the key
+  vanishes. Anything else that may be key material is replaced with a label:
+  runs of 40 or more base64 characters, and runs in the place where the
+  previous line had its material.
+- Ordinary lines in between are shown.
+
+### Overlaps
+
+Overlapping matches are joined and hidden together. The label names the first
+of: `--secret-env` value, private key, custom pattern, built-in pattern in the
+order of `patterns/builtins.go`.
+
+## Non-goals
+
+- Recognising a key whose beginning is missing.
+- A proof for all inputs. See [ADR 0007](../adr/0007-verification.md).
+
+## Open questions
+
+- Should very long private keys in unusual wrapping (lines under 16 characters)
+  be covered?

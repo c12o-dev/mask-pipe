@@ -1,0 +1,49 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org/). Before 1.0, a minor
+version may change behaviour; such changes are listed under "Changed".
+
+Merging a new version heading into `main` requests a release; see
+[docs/maintenance.md](docs/maintenance.md).
+
+## [0.2.0] - unreleased
+
+The detection engine is rebuilt. If you use mask-pipe 0.1, please update: it
+prints private keys in several situations listed under "Fixed".
+
+### Fixed
+
+- Private keys were printed when the END marker was missing, when the key was
+  written on one line, and when it was longer than 100 lines. They are now
+  hidden from the BEGIN marker on, however the key is cut or wrapped, also
+  inside JSON and container logs.
+- A line that only mentioned a private key marker made the next 99 lines
+  appear late and unredacted.
+- Values in quotes, URL passwords containing `/` or `@`, Redis URLs without a
+  user name, and tokens with colour codes inside or in front were missed.
+- `show_tail` on custom patterns had no effect.
+- Prompts and progress without a line break appeared only after the next line.
+
+### Added
+
+- 73 more kinds of secret, among them keys for Anthropic, OpenAI, Google, Slack,
+  npm, GitLab, PyPI, Hugging Face, SendGrid, Vault and Terraform; AWS session
+  tokens; and values labelled as a password, secret, token or key.
+- `mask-pipe run -- <command>` redacts stdout and stderr and keeps the exit code.
+- `--secret-env NAME` redacts the value of an environment variable, also in
+  base64, URL and JSON spelling.
+- Warnings for config settings that have no effect, and a self-test in `doctor`.
+
+### Changed
+
+- A secret is replaced with a label such as `[REDACTED:github_token]`. Before,
+  its first and last four characters were shown. `--show-tail` still shows the
+  end, up to a quarter of the value, and `--mask-char` brings the stars back.
+- A config file given with `--config` that does not exist is an error, as is an
+  unset variable given to `--secret-env`.
+- An allowlist entry has to match the whole value, not a part of it.
+
+## [0.1.1] - 2026-04-17
+
+First public releases. See the
+[release page](https://github.com/c12o-dev/mask-pipe/releases/tag/v0.1.1).

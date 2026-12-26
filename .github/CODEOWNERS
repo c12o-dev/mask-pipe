@@ -1,0 +1,8 @@
+# The same paths as step 4 of scripts/ratchet.sh.
+/.github/           @c12o-dev
+/scripts/           @c12o-dev
+/packaging/         @c12o-dev
+/.claude/           @c12o-dev
+/CLAUDE.md          @c12o-dev
+/go.mod             @c12o-dev
+/docs/maintenance.md @c12o-dev

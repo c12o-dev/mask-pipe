@@ -8,7 +8,11 @@
 
 TruffleHog guards your code. secretlint guards your commits. **mask-pipe guards your screen.**
 
-> **Status:** v0.1.0 released. 8 built-in patterns, TOML config, dry-run mode. See [releases](https://github.com/c12o-dev/mask-pipe/releases).
+```
+$ docker logs app 2>&1 | mask-pipe
+connecting to postgres://app:[REDACTED:db_url_password]@db:5432/main
+using OpenAI key [REDACTED:openai_key]
+```
 
 ---
 
@@ -30,96 +34,87 @@ curl -sL https://github.com/c12o-dev/mask-pipe/releases/latest/download/mask-pip
   | tar xz && sudo mv mask-pipe /usr/local/bin/
 ```
 
-Single binary with zero dependencies. Supports macOS, Linux, and Windows.
+Single binary. No network access, no telemetry. macOS, Linux and Windows.
 
 ---
 
 ## Usage
 
 ```bash
-# Mask environment variables before screen sharing
+# Pipe anything through it. 2>&1 includes error output.
+docker logs -f my-app 2>&1 | mask-pipe
 env | mask-pipe
 
-# Tail Docker logs safely
-docker logs -f my-app 2>&1 | mask-pipe
+# Or let mask-pipe run the command: stderr included, exit code kept.
+mask-pipe run -- ./deploy.sh
 
-# Review .env files without exposing secrets
-cat .env | mask-pipe
+# Hide a value that no pattern can know.
+mask-pipe --secret-env INTERNAL_KEY run -- make test
 
-# Preview what would be masked (nothing is replaced)
+# See what would be redacted. This prints the secrets.
 terraform plan | mask-pipe --dry-run
 
-# Fully mask all secrets (hide tail characters too)
-kubectl logs pod-name | mask-pipe --show-tail 0
-
-# Use a custom mask character
-env | mask-pipe --mask-char '#'
-
-# Diagnose your setup
+# Check your setup, and list every pattern.
 mask-pipe doctor
-
-# See which patterns are active
 mask-pipe list-patterns
 ```
 
 ---
 
-## Built-in Patterns
+## What It Redacts
 
-mask-pipe ships with 8 high-precision patterns enabled by default:
+81 built-in patterns in three layers:
 
-| Pattern | What it catches | Masked as |
-|---|---|---|
-| `aws_access_key` | `AKIA[0-9A-Z]{16}` | `AKIA************MPLE` |
-| `aws_secret_key` | 40-char key after `aws_secret_access_key=` | `wJal****EKEY` |
-| `github_token` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` tokens | `ghp_****1234` |
-| `github_pat` | `github_pat_` fine-grained PATs | `gith****BBcc` |
-| `stripe_key` | `sk_live_`, `sk_test_`, `pk_live_`, `pk_test_` | `sk_l****p7dc` |
-| `jwt` | Three dot-separated base64url segments | `eyJh****sR8U` |
-| `db_url_password` | Password in `://user:pass@host` URLs | `://user:****@host` |
-| `pem_private_key` | PEM private key blocks (multi-line) | `[REDACTED PRIVATE KEY]` |
+| Layer | Examples |
+|---|---|
+| **Known key formats** | AWS, Google Cloud, Azure, GitHub, GitLab, npm, PyPI, Docker Hub, Stripe, Shopify, Anthropic, OpenAI, Hugging Face, Slack, Discord, SendGrid, Vault, Terraform, Sentry, Notion, Figma, and more |
+| **Values recognised by context** | `DB_PASSWORD=…`, `"client_secret": "…"`, `Authorization: …`, `postgres://user:…@host`, cookies, `curl -u user:…`, Kubernetes env lists |
+| **Values you name** | `--secret-env NAME`, also in base64, URL and JSON spelling |
 
-All patterns are tuned for precision over recall — mask-pipe will not shred your normal output.
+**Private keys** are hidden from the BEGIN marker on, even if the output is cut short, wrapped in JSON, or prefixed by container names.
 
-See [docs/specs/002-pattern-library.md](docs/specs/002-pattern-library.md) for the full specification.
+Ordinary output is left alone: hashes, UUIDs, certificates, public keys and source code pass. Of a million lines of the Go source tree, about 30 change, many of them test credentials.
+
+### What it does not do
+
+mask-pipe is a safety net against accidents. It does not stop a program that hides secrets on purpose, and it cannot recognise every format. If a real secret was on screen, revoke it. See [SECURITY.md](SECURITY.md).
 
 ---
 
 ## Configuration
 
-Create `~/.mask-pipe.toml` to add custom patterns or tune behavior:
+Optional, in `~/.config/mask-pipe/config.toml` or `~/.mask-pipe.toml`:
 
 ```toml
 [builtin]
-jwt = false   # disable JWT detection
+jwt = false   # switch a pattern off
 
 [[custom]]
-name    = "internal-api-key"
-pattern = 'mycompany-key-[a-zA-Z0-9]{32}'
+name        = "internal-api-key"
+pattern     = 'mycompany-key-[a-zA-Z0-9]{32}'
+replacement = "<internal key>"   # optional
 
 [[allowlist]]
-name    = "aws-doc-example"
+name    = "aws-doc-example"      # never redacted
 pattern = 'AKIAIOSFODNN7EXAMPLE'
 
 [display]
-mask_char = "*"
-show_tail = 4
+show_tail = 4   # show the end of a secret, at most a quarter of it
 ```
 
-Full schema: [docs/specs/003-config-format.md](docs/specs/003-config-format.md).
+Settings with no effect, such as a misspelt pattern name, are reported. Full schema: [docs/specs/003-config-format.md](docs/specs/003-config-format.md).
 
 ---
 
 ## Shell Integration
 
-The recommended usage is the **explicit pipe**: `command | mask-pipe`. This preserves TTY behavior (colors, TUI apps, interactive prompts).
+The recommended usage is the **explicit pipe**: `command | mask-pipe`. This preserves TTY behavior of everything you don't pipe.
 
 For non-interactive commands, you can add shell function wrappers:
 
 ```zsh
-mlogs()  { docker logs "$@"  | mask-pipe; return ${PIPESTATUS[0]}; }
-mklogs() { kubectl logs "$@" | mask-pipe; return ${PIPESTATUS[0]}; }
-menv()   { env                | mask-pipe; }
+mlogs()  { mask-pipe run -- docker logs "$@"; }
+mklogs() { mask-pipe run -- kubectl logs "$@"; }
 ```
 
 **Do not wrap interactive or TUI commands** (`docker run -it`, `vim`, `npm install`, etc.) — piping breaks them. See [docs/specs/004-shell-integration.md](docs/specs/004-shell-integration.md) for details.
@@ -133,8 +128,8 @@ menv()   { env                | mask-pipe; }
 | **What it protects** | Terminal output | Git repos & logs | Files & commits | CI logs |
 | **When it runs** | Real-time (pipe) | Post-hoc scan | Pre-commit hook | CI runtime |
 | **Works locally** | Yes | Yes | Yes | No (CI only) |
-| **Built-in patterns** | 8 | 800+ | 30+ | Manual only |
-| **Designed for** | Screen sharing, log tailing | Secret discovery | Commit prevention | CI log redaction |
+| **Built-in patterns** | 81 | 800+ | 30+ | Manual only |
+| **Designed for** | Screen sharing, logs, AI tools | Secret discovery | Commit prevention | CI log redaction |
 
 These tools are **complementary, not competing.** A solid setup uses all of them.
 
