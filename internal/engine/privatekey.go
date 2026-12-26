@@ -82,8 +82,9 @@ func (k *keyState) body(plain []byte) (runs [][2]int, whole bool) {
 		}
 		if lead := bytes.TrimLeft(trimmed[:start], " \t\"'`+-|>#*"); len(lead) == 0 && end == len(trimmed) {
 			// The line holds nothing else.
-			expected := n >= longRun || k.width >= shortRun && !k.last && n <= k.width
-			if !expected && k.width > 0 && n < shortRun {
+			fits := k.width >= shortRun && !k.last && n <= k.width
+			expected := n >= longRun || fits && start == k.prefix
+			if !expected && !fits && k.width > 0 && n < shortRun {
 				break // the last line has been, or this never was a key
 			}
 			k.next(start, n, nil)

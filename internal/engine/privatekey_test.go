@@ -226,6 +226,10 @@ func TestMentionOfMarkerDoesNotSwallowTheLog(t *testing.T) {
 	if got := redact(t, e, in); strings.Count(got, "\n") != 5 || !strings.HasSuffix(got, "src\nDONE\n") {
 		t.Errorf("words after a mention: %q", got)
 	}
+	in = "-----BEGIN PRIVATE KEY-----\ncommit 53f411e7a1b2c3d4e5f60718293a4b5c6d7e8f90\nREADME\nsrc\n"
+	if got := redact(t, e, in); strings.Count(got, "\n") != 4 {
+		t.Errorf("a line vanished after a mention: %q", got)
+	}
 	in = "error: missing -----BEGIN PRIVATE KEY----- header in file\n"
 	want := "error: missing " + label + " header in file\n"
 	for i := range 20 {

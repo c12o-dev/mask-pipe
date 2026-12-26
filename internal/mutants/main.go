@@ -27,7 +27,7 @@ var mutants = []mutant{
 	{"key: material is hidden until END", privateKey, "runs = append(runs, [2]int{start, m[1]})", ""},
 	{"key: one ordinary line does not end a key", privateKey, "if k.other >= graceKey ||", "if k.other >= 1 ||"},
 	{"key: a mention does not swallow the log", privateKey, "k.width == 0 && k.other >= graceMention", "false"},
-	{"key: short last line", privateKey, "k.width >= shortRun && !k.last && n <= k.width\n", "false\n"},
+	{"key: short last line", privateKey, "fits := k.width >= shortRun && !k.last && n <= k.width", "fits := false"},
 	{"key: container and timestamp prefixes", privateKey, "inPlace := start == k.prefix && !k.last &&", "inPlace := false &&"},
 	{"key: a log entry around each line", privateKey, "k.tail != \"\" && tailOf(plain[m[1]:]) == k.tail", "false"},
 	{"key: material after the marker on the same line", privateKey, "end += inlineBody(tail)", ""},
