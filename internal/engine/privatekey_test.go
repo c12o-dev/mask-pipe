@@ -337,6 +337,26 @@ func TestHashesAfterMentionOfMarkerStayVisible(t *testing.T) {
 	}
 }
 
+// The key was cut after its first line, which stood on the marker's line, and
+// another program's output came before the rest.
+func TestPrivateKeyBegunOnTheMarkerLineStaysHidden(t *testing.T) {
+	rng := newRand()
+	e := New(defaults())
+	first, rest := b64(rng, 64), b64(rng, 64)
+	for _, gap := range []int{7, 8, 50, 199} {
+		in := `k=-----BEGIN PRIVATE KEY-----\n` + first + "\n" + strings.Repeat("GET /health 200\n", gap) + rest + "\n"
+		if got := leaks(redact(t, e, in), rest, 5); got != "" {
+			t.Errorf("shows %q after %d other lines", got, gap)
+		}
+	}
+	for _, word := range []string{"header", "/etc/nginx/ssl/private/server.key", `", "configuration"`, "internationalization"} {
+		in := "missing -----BEGIN PRIVATE KEY----- " + word + "\n" + strings.Repeat("GET /health 200\n", 8) + rest + "\n"
+		if got := redact(t, e, in); !strings.HasSuffix(got, rest+"\n") {
+			t.Errorf("%q after a mention passed for a key:\n%s", word, got)
+		}
+	}
+}
+
 // After a key that was cut short, the first line of other output can look like
 // the last line of the key. It may be hidden, but not without a trace.
 func TestLineAfterCutKeyDoesNotVanish(t *testing.T) {

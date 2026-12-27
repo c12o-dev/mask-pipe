@@ -85,6 +85,7 @@ Claude Code がこのリポジトリで作業するときは以下に従って�
 | コマンド | `/pattern-new <pattern_id>` | 検出ルールを1件足す |
 | スキル | `daily-maintenance` | 無人保守の手順 |
 | スキル | `verify-engine` | エンジンを変えたときの検証手順 |
+| スキル・エージェント | pstack 一式（外部から入れたもの） | 設計・調査・レビューの手順。使いどころと優先順位は `.claude/rules/pstack.md` |
 | エージェント | `pattern-reviewer` | 新パターンの誤検知リスクを実コーパスで検証 |
 
 `.claude/settings.json` は `go test`・`go build`・`gh issue view` 等を allow、`.env`・`~/.ssh/**` を deny、`git push` や `gh pr create` は ask。セキュリティツールとして**自身のシークレット取り扱いに厳格**であることを設定レベルで表明しています。
@@ -93,7 +94,7 @@ Claude Code がこのリポジトリで作業するときは以下に従って�
 
 - **実装言語**: Go（`docs/adr/0001-language-go.md` 参照）
 - **ビルド**: `go build`。配布物は `scripts/build-release.sh`（`docs/adr/0008-releases.md`）
-- **テスト**: `go test ./...`、`go run ./internal/mutants`。考え方は `docs/adr/0007-verification.md`
+- **テスト**: `go test ./...`、`go run ./internal/mutants`。考え方は `docs/adr/0007-verification.md` と `0009`
 
 ## ルール
 

@@ -16,6 +16,7 @@ ADRs are append-only. Don't edit accepted ADRs; if a decision changes, write a n
 | [0006](0006-single-pass-engine.md) | One matching pass, private keys as a state machine | accepted |
 | [0007](0007-verification.md) | How the guarantees are verified | accepted |
 | [0008](0008-releases.md) | Weekly releases built with the Go toolchain | accepted |
+| [0009](0009-all-states-and-pstack.md) | All states of the key handling are checked, and pstack is in the repository (adds to 0007) | accepted |
 
 ## When to write an ADR
 
