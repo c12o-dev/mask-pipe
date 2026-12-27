@@ -3,14 +3,25 @@ name: Release
 # Releases the newest version in CHANGELOG.md if it has no tag yet. A release
 # is therefore requested by merging a version heading, and never happens twice.
 #
+# It goes out on Sunday. A section with a line "**Urgent:** <reason>" goes out as
+# soon as it is on main; docs/maintenance.md says what is urgent.
+#
 # Whether a person has to approve is a repository setting, not code: add
 # required reviewers to the environment "release" and the publish job waits for
 # them; leave the list empty and it goes ahead once every check has passed.
 
 on:
   schedule:
-    - cron: '17 1 * * 1' # Monday 10:17 in Japan
+    - cron: '3 6 * * 0' # Sunday 15:03 in Japan; the full hour is often delayed
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
   workflow_dispatch:
+    inputs:
+      urgent_only:
+        description: Release only if the changelog marks the version as urgent
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,6 +50,7 @@ jobs:
       - id: decide
         env:
           GH_TOKEN: ${{ github.token }}
+          URGENT_ONLY: ${{ github.event_name == 'push' || inputs.urgent_only == true }}
         run: |
           set -euo pipefail
           say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
@@ -56,10 +68,23 @@ jobs:
           if [ "$holds" -gt 0 ]; then
             say "Held: $holds open issue(s) labelled release-hold."; exit 1
           fi
-          # Let every change rest on main for a day before it reaches users.
-          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$age" -lt 86400 ]; then
-            say "The last change is $((age / 3600)) h old; waiting for the next run."; exit 0
+          if [ "$URGENT_ONLY" = true ]; then
+            reason=$(scripts/changelog.sh urgent "$version")
+            if [ -z "$reason" ]; then
+              say "v$version is not marked as urgent and waits for Sunday."; exit 0
+            fi
+            # Something is wrong if this happens twice in a day.
+            last=$(gh release view --repo "$GITHUB_REPOSITORY" --json publishedAt --jq .publishedAt)
+            if [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 86400 ]; then
+              say "The last release is less than a day old; the owner has to start this one."; exit 1
+            fi
+            say "Urgent: $reason"
+          elif [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # Let every change rest on main for a day before it reaches users.
+            age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+            if [ "$age" -lt 86400 ]; then
+              say "The last change is $((age / 3600)) h old; waiting for the next run."; exit 0
+            fi
           fi
           say "Releasing v$version from $GITHUB_SHA."
           echo "version=$version" >>"$GITHUB_OUTPUT"

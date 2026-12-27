@@ -28,6 +28,11 @@ that nothing shaped like a key enters the repository.
 1. CI on `main` is red: repair it.
 2. A secret is shown that should not be (issue, fuzz finding, own discovery).
 3. A vulnerability in a dependency or in Go that affects mask-pipe.
+
+   For 2 and 3, check "What is released at once" in `docs/maintenance.md`. If a
+   case applies, give the changelog section a patch version, today's date and the
+   line `**Urgent:** <reason>` in the same pull request, with the run that shows
+   it in the released version. The release then starts by itself after the merge.
 4. A pull request of yours that is not finished.
 5. A Dependabot update: read what changed upstream, not only the version, and
    leave your finding as a comment. Merging it is the owner's.
@@ -41,7 +46,9 @@ that nothing shaped like a key enters the repository.
 7. **Friday: prepare the release** if "Unreleased" in the changelog has entries:
    give the section its version and date, check that the README and specs match,
    and run the review in step 3 over everything since the last tag. Patch
-   version for fixes and formats, minor version for anything else.
+   version for fixes and formats, minor version for anything else. It goes out
+   on Sunday. On Saturday and Sunday do only 1 to 4: a change less than a day old
+   postpones the release by a week.
 
 ## 3. Do it
 

@@ -14,7 +14,8 @@ valuable target in the project: whoever controls it reaches every user.
 
 1. **A release is requested by merging a version heading in CHANGELOG.md.** A
    weekly workflow releases it if every check passes on that exact commit and
-   the commit is a day old. Nobody needs to push tags.
+   the commit is a day old. Nobody needs to push tags. A section marked as urgent
+   is released as soon as it is merged, after the same checks.
 2. **Archives are built by a short script** around `go build`, twice, and
    compared. GoReleaser is dropped: it is a large program with write access,
    for something a short script does. Archive names stay the same.

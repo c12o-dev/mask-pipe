@@ -8,6 +8,10 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+**Urgent:** mask-pipe 0.1 prints private keys in common situations.
+
 The detection engine is rebuilt. If you use mask-pipe 0.1, please update: it
 prints private keys in several situations listed under "Fixed".
 

@@ -11,7 +11,7 @@ session follows `.claude/skills/daily-maintenance/SKILL.md`.
 | Checks | GitHub Actions, `ci.yml` | each change, and daily | read |
 | Maintenance | Claude, cloud session | daily | push `claude/*` branches, open pull requests |
 | Merging | GitHub Actions, `merge.yml` | when CI on a `claude/*` pull request succeeds | merge it, unless `ratchet.sh` objects or it is labelled `needs-owner` |
-| Release | GitHub Actions, `release.yml` | Mondays | publish, from the environment `release` only |
+| Release | GitHub Actions, `release.yml` | Sundays at 15:03 in Japan, or at once if urgent | publish, from the environment `release` only |
 | Homebrew | GitHub Actions in `homebrew-tap` | every 6 hours | update the formula |
 | Owner | | | everything below |
 
@@ -42,6 +42,22 @@ These it cannot detect. Claude must leave them to the owner all the same:
 - a changed default, a breaking change to a flag or to the config
 - anything that prints more than before when a limit is reached or input is odd
 - replies to people, closing their issues, and publishing security advisories
+
+## What is released at once
+
+A version whose changelog section has a line `**Urgent:** <reason>` does not wait
+for Sunday. All checks run as usual; only the day of rest on `main` is skipped.
+It is for these cases, each shown with a run of the **released** version:
+
+1. It prints a secret, wholly or in a usable part, of a kind it claims to cover,
+   in output that people really have.
+2. A vulnerability in Go or in a dependency can be reached through mask-pipe
+   (`govulncheck` lists it as called), and a fixed version exists.
+3. It crashes, hangs, loses output or changes the exit code in normal use.
+
+Not urgent: new formats, too much being redacted, features, documentation, and
+vulnerabilities in code that mask-pipe does not call. When in doubt, it is not
+urgent. A second urgent release within 24 hours needs the owner to start it.
 
 ## When everything stops
 
