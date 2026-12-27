@@ -88,8 +88,7 @@ Run before pushing:
   know. Wait for the checks, and repair what they find.
 - Never disable, skip or loosen a check to get through. Never push to `main`,
   create tags or releases, approve deployments, or change settings.
-- Two failed attempts at the same problem: leave it, report it, and go on only
-  with tasks that do not depend on it.
+- Two failed attempts at the same problem: stop and report.
 
 ## 5. Report
 

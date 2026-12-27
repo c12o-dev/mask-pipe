@@ -64,7 +64,7 @@ urgent. A second urgent release within 24 hours needs the owner to start it.
 
 | Sign | Effect |
 |---|---|
-| A check fails | The change is not merged. After two failed attempts the session leaves the problem and reports it. |
+| A check fails | The change is not merged. After two failed attempts the session stops and reports. |
 | CI on `main` is red | Repairing it is the only task. No release. |
 | An open issue labelled `release-hold` | No release until it is closed. Anyone with write access can set it. |
 | Three pull requests wait for the owner | No new work, only repairs and security. |
