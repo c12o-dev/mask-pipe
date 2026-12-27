@@ -8,6 +8,16 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 
 ## [Unreleased]
 
+### Fixed
+
+- After a private key that was cut short, a line with a single word, such as
+  `Success` or `README`, or a ruler such as `=====`, disappeared. It now leaves
+  a label, because it cannot be told apart from the last line of the key. For
+  the same reason a complete key whose last line is very short can now leave two
+  labels.
+- After such a key, lines such as `x-request-id: 1` or `Version: 2` disappeared.
+  They are now shown.
+
 ## [0.2.0] - 2026-12-27
 
 **Urgent:** mask-pipe 0.1 prints private keys in common situations.
