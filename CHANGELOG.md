@@ -8,6 +8,12 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 
 ## [Unreleased]
 
+### Fixed
+
+- When the first line of a private key stood on the same line as its BEGIN
+  marker, the key was cut there, and 8 other lines followed, the rest of the key
+  was printed.
+
 ## [0.2.0] - 2026-12-27
 
 **Urgent:** mask-pipe 0.1 prints private keys in common situations.

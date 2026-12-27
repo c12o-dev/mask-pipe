@@ -44,6 +44,7 @@ const (
 
 type keyState struct {
 	active bool
+	began  bool   // material has been seen, so the marker was no mere mention
 	other  int    // ordinary lines since the last material
 	prefix int    // width of what precedes the material, such as "web-1 | "
 	tail   string // start of what follows it, such as `\n","stream":`
@@ -54,8 +55,11 @@ type keyState struct {
 	encoded bool // the first line of a wrapped base64 encoding was just seen
 }
 
-func (k *keyState) begin(prefix int, tail []byte) {
-	*k = keyState{active: true, prefix: prefix, tail: tailOf(tail)}
+// begin opens a key at a marker. The first inline bytes of tail, what follows
+// the marker on its line, may be material. A path or a word may stand there too.
+func (k *keyState) begin(prefix, inline int, tail []byte) {
+	began := inline >= shortRun && hasAllClasses(tail[:inline])
+	*k = keyState{active: true, began: began, prefix: prefix, tail: tailOf(tail)}
 }
 
 // beginEncoded recognises the first line of "base64 key.pem", which wraps its
@@ -66,7 +70,7 @@ func (k *keyState) beginEncoded(plain []byte) {
 	}
 	patterns.FindEncodedPrivateKey(plain, func(start, end int) {
 		if n := end - start; n >= 60 && n <= 200 && n%4 == 0 && end == len(bytes.TrimRight(plain, decoration)) {
-			*k = keyState{active: true, prefix: start, width: n, sure: true, encoded: true}
+			*k = keyState{active: true, began: true, prefix: start, width: n, sure: true, encoded: true}
 		}
 	})
 }
@@ -159,7 +163,7 @@ func hasAllClasses(v []byte) bool {
 func (k *keyState) next(prefix, n int, tail []byte) {
 	k.last = n < k.width
 	k.width = max(n, k.width)
-	k.prefix, k.other = prefix, 0
+	k.prefix, k.other, k.began = prefix, 0, true
 	if tail != nil {
 		k.tail = tailOf(tail)
 	}
@@ -167,7 +171,7 @@ func (k *keyState) next(prefix, n int, tail []byte) {
 
 func (k *keyState) miss() {
 	k.other++
-	if k.other >= graceKey || k.width == 0 && k.other >= graceMention {
+	if k.other >= graceKey || !k.began && k.other >= graceMention {
 		*k = keyState{}
 	}
 }
@@ -253,8 +257,9 @@ func (k *keyState) edits(plain []byte, at []int) (spans []span, whole bool) {
 			*k = keyState{}
 		} else {
 			tail := plain[end:]
-			end += inlineBody(tail)
-			k.begin(start, tail)
+			inline := inlineBody(tail)
+			end += inline
+			k.begin(start, inline, tail)
 		}
 		add(start, end, keyRule)
 		pos = end
