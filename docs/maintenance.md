@@ -1,15 +1,16 @@
 # Maintenance
 
-mask-pipe is maintained by Claude in a daily unattended session, and released
-once a week by GitHub Actions. This file is the contract for both. The daily
-session follows `.claude/skills/daily-maintenance/SKILL.md`.
+mask-pipe is maintained by Claude in unattended sessions, several times a day,
+and released once a week by GitHub Actions. This file is the contract for both.
+A session does all the maintenance that is needed, one pull request after the
+other, and adds no change that is not needed. It follows `.claude/skills/daily-maintenance/SKILL.md`.
 
 ## Who does what
 
 | | Runs in | When | May |
 |---|---|---|---|
 | Checks | GitHub Actions, `ci.yml` | each change, and daily | read |
-| Maintenance | Claude, cloud session | daily | push `claude/*` branches, open pull requests |
+| Maintenance | Claude, cloud session | several times a day, as much as needed | push `claude/*` branches, open pull requests |
 | Merging | GitHub Actions, `merge.yml` | when CI on a `claude/*` pull request succeeds | merge it, unless `ratchet.sh` objects or it is labelled `needs-owner` |
 | Release | GitHub Actions, `release.yml` | Sundays at 15:03 in Japan, or at once if urgent | publish, from the environment `release` only |
 | Homebrew | GitHub Actions in `homebrew-tap` | every 6 hours | update the formula |
@@ -63,7 +64,7 @@ urgent. A second urgent release within 24 hours needs the owner to start it.
 
 | Sign | Effect |
 |---|---|
-| A check fails | The change is not merged. After two failed attempts the session stops and reports. |
+| A check fails | The change is not merged. After two failed attempts the session leaves the problem and reports it. |
 | CI on `main` is red | Repairing it is the only task. No release. |
 | An open issue labelled `release-hold` | No release until it is closed. Anyone with write access can set it. |
 | Three pull requests wait for the owner | No new work, only repairs and security. |

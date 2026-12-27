@@ -83,7 +83,7 @@ Claude Code がこのリポジトリで作業するときは以下に従って�
 | コマンド | `/spec-new <NNN> <title>` | `docs/specs/NNN-*.md` を雛形から作成 + 索引更新 |
 | コマンド | `/adr-new <NNNN> <title>` | `docs/adr/NNNN-*.md` をテンプレから作成 + 索引更新 |
 | コマンド | `/pattern-new <pattern_id>` | 検出ルールを1件足す |
-| スキル | `daily-maintenance` | 毎日の無人保守の手順 |
+| スキル | `daily-maintenance` | 無人保守の手順 |
 | スキル | `verify-engine` | エンジンを変えたときの検証手順 |
 | エージェント | `pattern-reviewer` | 新パターンの誤検知リスクを実コーパスで検証 |
 

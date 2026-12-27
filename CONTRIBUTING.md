@@ -73,7 +73,7 @@ go build -o mask-pipe ./cmd/mask-pipe
 
 ## Maintenance and releases
 
-Most maintenance is done by Claude in a daily session, and releases go out weekly once every check has passed. [docs/maintenance.md](docs/maintenance.md) describes the rules, and what is left to the owner.
+Most maintenance is done by Claude in unattended sessions, and releases go out weekly once every check has passed. [docs/maintenance.md](docs/maintenance.md) describes the rules, and what is left to the owner.
 
 ## Architecture Decision Records
 
