@@ -537,3 +537,9 @@ AWS Secret Access Key [None]: <<{b64:40}>>
 machine h.example.com login jo password <<{an:10}7>>
 "auth": "<<am86aHVudGVyMnB3OTk=>>"
 "name": "cookie", "value": "<<sid={an:20}7>>"
+password: "<<{an:5}$>>"
+password: <<correcthorsebatt>>
+q\x3d<<ghp_{an:36}>>
+"password": "<<{an:6}\"{an:6}>>"
+DB_PASSWORD=<<{d:3}k>>
+password: <<{d:4}>>

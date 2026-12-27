@@ -185,6 +185,59 @@ func TestOverlongLines(t *testing.T) {
 	}
 }
 
+// Lines that a small slip in the code would crash on, or redact too much of.
+func TestExactOutputAtTheEdges(t *testing.T) {
+	gh := "ghp_" + strings.Repeat("aB3", 12)
+	tests := []struct{ name, in, want string }{
+		{"colon first", ": wrong password\n", ": wrong password\n"},
+		{"equals sign first", "= wrong password\n", "= wrong password\n"},
+		// A limit, not a goal: formats are looked for only where a word begins.
+		{"a word that ends in m is no colour code", "item" + gh + "\n", "item" + gh + "\n"},
+		{"the closing quote is no part of a value", `run "api_key: aB3dE5fG7hJ9"x` + "\n", `run "api_key: [REDACTED:named_secret]"x` + "\n"},
+	}
+	e := New(defaults())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := redact(t, e, tt.in); got != tt.want {
+				t.Errorf("\n got %q\nwant %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// The label or marker is the first thing on the line, with nothing before it.
+func TestPausesNeverRevealASecretAtTheLineStart(t *testing.T) {
+	e := New(defaults())
+	// No digit at first: a word with digits is held back for another reason.
+	body := "abcDEFghiJKLmnoPQR" + strings.Repeat("aB3dE5fG7hJ9", 4)
+	for _, in := range []string{"Bearer " + body, "-----BEGIN PRIVATE KEY-----" + body} {
+		for i := range in {
+			if l := leaks(redactIdle(t, e, in[:i], in[i:]+"\n"), body, 5); l != "" {
+				t.Fatalf("pause at %d of %q shows %q", i, in, l)
+			}
+		}
+	}
+}
+
+func TestOversizedValueEndsBetweenReads(t *testing.T) {
+	e := New(defaults())
+	e.maxLine, e.overlap = 700, 120
+	if got := redact(t, e, "DB_PASSWORD="+strings.Repeat("Xy9", 1000), " next\n"); got != "DB_PASSWORD=[REDACTED:named_secret] next\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// Progress bars often send the carriage return first, in a read of its own.
+func TestCarriageReturnFirstInAReadEndsTheLine(t *testing.T) {
+	var out bytes.Buffer
+	s := New(defaults()).NewStream(&out)
+	s.Write([]byte("10%"))
+	s.Write([]byte("\r20%"))
+	if out.String() != "10%\r" {
+		t.Errorf("got %q", out.String())
+	}
+}
+
 func TestPump(t *testing.T) {
 	gh := "ghp_" + strings.Repeat("aB3", 12)
 	in := strings.Repeat("line with "+gh+" inside\n", 5000)

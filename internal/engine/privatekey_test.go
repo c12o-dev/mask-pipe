@@ -412,3 +412,12 @@ func TestPrivateKeyLineWithBlankInside(t *testing.T) {
 		}
 	}
 }
+
+// A base64 encoding on a single line is complete: what follows is ordinary.
+func TestLinesAfterEncodedKeyOnOneLineAreShown(t *testing.T) {
+	encoded := base64.StdEncoding.EncodeToString([]byte("-----BEGIN PRIVATE KEY-----\n" + b64(newRand(), 300)))
+	after := "aB3dE5fG7hJ9aB3dE5fG7hJ9\n"
+	if got := redact(t, New(defaults()), encoded+"\n"+after); !strings.HasSuffix(got, "]\n"+after) || leaks(got, encoded, 8) != "" {
+		t.Errorf("got %q", got)
+	}
+}

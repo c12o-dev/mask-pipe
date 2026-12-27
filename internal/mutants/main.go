@@ -49,6 +49,7 @@ var mutants = []mutant{
 	{"stream: a pause holds back values after a space", stream, "hold = min(hold, afterLabel(line, i+len(w), true))", ""},
 	{"stream: a pause holds back tokens", stream, "if bytes.Contains(low[word:], w) {", "if false {"},
 	{"stream: a pause holds back key markers", stream, "hold = min(hold, i)", ""},
+	{"stream: a pause holds back a key marker that starts the line", stream, "if i := bytes.Index(line, []byte(w)); i >= 0 {", "if i := bytes.Index(line, []byte(w)); i > 0 {"},
 	{"stream: a pause holds back known values", stream, "hold = min(hold, len(line)-n)", ""},
 	{"stream: a pause holds back lines for custom rules with spaces", stream, "|| s.engine.detector.customSpaces", ""},
 	{"stream: name and value on separate lines", stream, "s.namedAbove = patterns.NamesSecret(plain)", ""},
@@ -64,6 +65,8 @@ var mutants = []mutant{
 	{"context: placeholders are not secrets", context, "if placeholder.Match(v) || pathLike.Match(v) {", "if false {"},
 	{"context: identifiers are not secrets", context, "return len(v) >= 12 && looksRandom(v)", "return true"},
 	{"context: generated passwords", context, "if !codeLike.Match(v) && mixed(v) {", "if false {"},
+	{"context: passwords of six characters", context, "case len(v) < 6 ||", "case len(v) <= 6 ||"},
+	{"context: an escaped quote does not end a value", context, "if slashes > 0 && line[j+1] == c {", "if slashes > 0 || line[j+1] == c {"},
 	{"context: '/' in a URL password", context, "end = lastAt //", "continue //"},
 }
 
