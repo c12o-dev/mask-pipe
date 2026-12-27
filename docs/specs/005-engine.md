@@ -37,7 +37,7 @@ to (19,643 states), so its result holds for input of any length made of them.
 Both say nothing about other kinds of line. The fuzz tests sample; a pass is
 evidence, not proof.
 `go run ./internal/mutants` shows that these tests can fail: it breaks the code
-in 37 ways and requires a test to notice each one.
+in 41 ways and requires a test to notice each one.
 
 ### Lines
 
