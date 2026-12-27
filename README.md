@@ -2,6 +2,8 @@
 
 **Real-time secret masking for your terminal. Pipe it, mask it, done.**
 
+For when others can see your terminal output: while you share your screen, or when you paste a log into a chat, an issue or an AI tool. mask-pipe finds the passwords, API keys and private keys it recognises and replaces them with a label before they are shown.
+
 TruffleHog guards your code. secretlint guards your commits. **mask-pipe guards your screen.**
 
 ```
@@ -35,6 +37,15 @@ Single binary. No network access, no telemetry. macOS, Linux and Windows.
 ---
 
 ## Usage
+
+Try it with a made-up password:
+
+```
+$ echo 'DB_PASSWORD=hunter2pass' | mask-pipe
+DB_PASSWORD=[REDACTED:named_secret]
+```
+
+Then use it on real output:
 
 ```bash
 # Pipe anything through it. 2>&1 includes error output.
@@ -73,7 +84,14 @@ Ordinary output is left alone: hashes, UUIDs, certificates, public keys and sour
 
 ### What it does not do
 
-mask-pipe is a safety net against accidents. It does not stop a program that hides secrets on purpose, and it cannot recognise every format. If a real secret was on screen, revoke it. See [SECURITY.md](SECURITY.md).
+mask-pipe is a safety net against accidents. The main things that still get through:
+
+- **A secret in an unknown format with nothing to identify it.** `the value is <48 random characters>` is shown as it is. Name such a value with `--secret-env`, or describe its format with a [`[[custom]]` pattern](#configuration).
+- **Error output that is not piped.** `command | mask-pipe` covers stdout only. Add `2>&1`, or use `mask-pipe run`.
+- **Some unquoted passwords that look like code**, with brackets, quotes or semicolons, even after `password=`.
+- **Secrets that a program hides on purpose**, for example by compressing or encrypting them.
+
+The full list is in [SECURITY.md](SECURITY.md). If a real secret was on screen, revoke it, even if a label covers it now.
 
 ---
 

@@ -30,10 +30,10 @@ below are therefore written so that a machine can try to break them.
 | G6 | If a limit is reached, the engine MUST redact more, not less. | `TestOverlongLines` |
 
 `TestPrivateKeyAllSequences` is exhaustive within its bound: it runs the real
-engine on every sequence of up to five lines drawn from fourteen kinds of line
-(579,194 sequences). `TestPrivateKeyAllStates` has no bound on the number of
-lines: it follows seventeen kinds of line through every state that they can lead
-to (19,649 states), so its result holds for input of any length made of them.
+engine on every sequence of up to five lines drawn from fifteen kinds of line
+(813,615 sequences). `TestPrivateKeyAllStates` has no bound on the number of
+lines: it follows eighteen kinds of line through every state that they can lead
+to (19,643 states), so its result holds for input of any length made of them.
 Both say nothing about other kinds of line. The fuzz tests sample; a pass is
 evidence, not proof.
 `go run ./internal/mutants` shows that these tests can fail: it breaks the code
@@ -55,14 +55,20 @@ in 37 ways and requires a test to notice each one.
   lines are not counted. At least 16 characters on the marker's own line count as
   material if they have capitals, small letters and digits; others may be a path.
 - While a key is open, a line that holds nothing but the next piece of the key
-  vanishes. Anything else that may be key material is replaced with a label:
+  vanishes if it looks like nothing else: it has capitals, small letters and
+  digits in at least 16 characters, or fewer with base64 padding. A single word
+  such as `Success` after a key that was cut could be its last line, so it is
+  replaced with a label. So is anything else that may be key material:
   runs of 40 or more base64 characters, and runs in the place where the
   previous line had its material. A run in another place is replaced to be safe;
   its line still counts as an ordinary one.
 - A line shorter than the others ends the body of the key. After it, a run of
   fewer than 40 characters may be shown, and a longer one is taken for the key
   again wherever it stands.
+- Header lines such as `Proc-Type:` between the marker and the key vanish.
 - Ordinary lines in between are shown.
+- Limit: a name of 16 or more characters with capitals, small letters and digits
+  can vanish if it is alone on the first line after a key that was cut.
 
 ### Overlaps
 

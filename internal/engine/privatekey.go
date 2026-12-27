@@ -114,7 +114,7 @@ func (k *keyState) body(plain []byte) (runs [][2]int, whole bool) {
 			}
 			k.sure = k.sure || hasAllClasses(plain[start:end])
 			k.next(start, n, nil)
-			if expected && k.sure {
+			if expected && k.sure && certain(plain[start:end]) {
 				return nil, true
 			}
 			return [][2]int{{start, end}}, false
@@ -128,7 +128,11 @@ func (k *keyState) body(plain []byte) (runs [][2]int, whole bool) {
 			(end == len(trimmed) || k.tail != "" && tailOf(plain[m[1]:]) == k.tail)
 		if inPlace && k.sure && end == len(trimmed) && k.width >= shortRun && n <= k.width {
 			k.next(start, n, nil)
-			return nil, true
+			if n >= longRun && certain(plain[start:end]) {
+				return nil, true
+			}
+			// What stands in front may be a piece of the key as well.
+			return [][2]int{{0, end}}, false
 		}
 		if n >= longRun || inPlace {
 			runs = append(runs, [2]int{start, m[1]})
@@ -153,6 +157,21 @@ func isHash(v []byte) bool {
 		}
 	}
 	return len(v) >= 32
+}
+
+// certain reports whether v, alone on its line, looks so much like key material
+// that the line may vanish without a label. "Success" and "README" could be the
+// end of a key just as well as the output that follows one that was cut.
+func certain(v []byte) bool {
+	body := bytes.TrimRight(v, "=")
+	switch pad := len(v) - len(body); {
+	case len(body) == 0 || pad > 2:
+		return false // a ruler
+	case pad == 2:
+		return true
+	default:
+		return hasAllClasses(v) && (pad == 1 || len(v) >= shortRun)
+	}
 }
 
 func hasAllClasses(v []byte) bool {
@@ -229,7 +248,7 @@ func (k *keyState) edits(plain []byte, at []int) (spans []span, whole bool) {
 			pos = m[1]
 		} else if otherBegin.Match(plain) {
 			*k = keyState{}
-		} else if keyHeader.Match(bytes.TrimSpace(plain)) {
+		} else if k.width == 0 && keyHeader.Match(bytes.TrimSpace(plain)) {
 			k.miss()
 			return nil, true
 		} else {

@@ -169,6 +169,7 @@ func specLines() []specLine {
 		{name: "JSON log", text: inJSON(body), shown: inJSON(body), hidden: inJSON(label), material: true, inEntry: true},
 		{name: "short body", text: short, shown: short, hidden: label, mayVanish: true, material: true},
 		{name: "logfmt body", text: `msg="` + body + `" pod=a`, shown: `msg="` + body + `" pod=a`, hidden: `msg="` + label + `" pod=a`, material: true, inEntry: true},
+		{name: "lone word", text: "Successful", shown: "Successful", hidden: label, material: true},
 		{name: "longer body", text: longer, shown: longer, hidden: label, mayVanish: true, material: true},
 		{name: "log line", text: log, shown: log},
 		{name: "secret's name", text: "- name: DB_PASSWORD", shown: "- name: DB_PASSWORD"},

@@ -18,8 +18,8 @@ by every test.
 ## Decision
 
 **`TestPrivateKeyAllStates` checks every state the key handling can reach**, for
-17 kinds of line. It starts from the empty state, continues every state with
-every kind of line, and stops when no new state appears: 19,649 states in about
+18 kinds of line. It starts from the empty state, continues every state with
+every kind of line, and stops when no new state appears: 19,643 states in about
 2 seconds. Next to the engine runs a second, much simpler description of the
 spec, and each output is compared with what that one allows. The result holds for
 input of any length made of these kinds of line.
