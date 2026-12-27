@@ -1,0 +1,539 @@
+# Lines that must always be redacted. This file only grows: scripts/ratchet.sh
+# fails a change that removes or edits a line, so a rule can be rewritten but
+# what it covers cannot quietly shrink. Syntax: see patterns.Expand.
+# aws_access_key
+KEY=<<AKIA{b32:16}>>
+  "key": "<<AKIA{b32:16}>>",
+using <<AKIA{b32:16}>> for requests
+log\n<<AKIA{b32:16}>>\nnext
+https://example.com/?k=<<AKIA{b32:16}>>&v=1
+"AccessKeyId": "<<ASIA{b32:16}>>"
+# aws_secret_key
+AWS_SECRET_ACCESS_KEY=<<{b64:40}>>
+export AWS_SECRET_ACCESS_KEY="<<{b64:40}>>"
+        "SecretAccessKey": "<<{b64:40}>>",
+aws_secret_access_key = <<{b64:40}>>
+AWS_SESSION_TOKEN=<<{b64:300}>>
+"SessionToken": "<<{b64:300}>>"
+<SecretAccessKey><<{b64:40}>></SecretAccessKey>
+|  SecretAccessKey  |  <<{b64:40}>>  |
+set -gx AWS_SECRET_ACCESS_KEY <<{b64:40}>>
+https://b.s3.amazonaws.com/o?X-Amz-Security-Token=<<{an:120}>>&X-Amz-Date=1
+# aws_secret_unlabelled
+CREDENTIALS	AKIA{b32:16}	2026-12-26T10:00:00Z	<<{b64:36}Gz1x>>
+AKIA{b32:16} <<{b64:36}Gz1x>>
+AKIA{b32:16},<<{b64:36}Gz1x>>
+id AKIA{b32:16} secret <<{b64:36}Gz1x>>
+ASIA{b32:16}	secret	<<{b64:300}Gz>>
+# aws_bedrock_key
+KEY=<<ABSK{an:120}>>
+  "key": "<<ABSK{an:120}>>",
+using <<ABSK{an:120}>> for requests
+log\n<<ABSK{an:120}>>\nnext
+https://example.com/?k=<<ABSK{an:120}>>&v=1
+# google_api_key
+KEY=<<AIza{url:35}>>
+  "key": "<<AIza{url:35}>>",
+using <<AIza{url:35}>> for requests
+log\n<<AIza{url:35}>>\nnext
+https://example.com/?k=<<AIza{url:35}>>&v=1
+# google_gemini_key
+KEY=<<AQ.Ab8RN6{url:44}>>
+  "key": "<<AQ.Ab8RN6{url:44}>>",
+using <<AQ.Ab8RN6{url:44}>> for requests
+log\n<<AQ.Ab8RN6{url:44}>>\nnext
+https://example.com/?k=<<AQ.Ab8RN6{url:44}>>&v=1
+# google_oauth
+KEY=<<ya29.{url:120}>>
+  "key": "<<ya29.{url:120}>>",
+using <<ya29.{url:120}>> for requests
+log\n<<ya29.{url:120}>>\nnext
+https://example.com/?k=<<ya29.{url:120}>>&v=1
+# azure_storage_key
+AccountName=x;AccountKey=<<{b64:86}==>>;EndpointSuffix=core.windows.net
+"accountKey": "<<{b64:86}==>>"
+AZURE_STORAGE_KEY=<<{b64:86}==>>
+key: <<{b64:86}==>>
+storage_access_key = '<<{b64:86}==>>'
+# azure_client_secret
+AZURE_CLIENT_SECRET=<<{an:3}8Q~{an:34}>>
+"clientSecret": "<<{an:3}8Q~{an:34}>>"
+secret <<{an:3}7Q~{an:33}>> created
+--password <<{an:3}8Q~{an:34}>>
+value: <<{an:3}8Q~{an:31}>>
+# digitalocean_token
+KEY=<<dop_v1_{hex:64}>>
+  "key": "<<dop_v1_{hex:64}>>",
+using <<dop_v1_{hex:64}>> for requests
+log\n<<dop_v1_{hex:64}>>\nnext
+https://example.com/?k=<<dop_v1_{hex:64}>>&v=1
+# cloudflare_token
+KEY=<<cfut_{an:40}{hex:8}>>
+  "key": "<<cfut_{an:40}{hex:8}>>",
+using <<cfut_{an:40}{hex:8}>> for requests
+log\n<<cfut_{an:40}{hex:8}>>\nnext
+https://example.com/?k=<<cfut_{an:40}{hex:8}>>&v=1
+# heroku_key
+KEY=<<HRKU-AA{url:58}>>
+  "key": "<<HRKU-AA{url:58}>>",
+using <<HRKU-AA{url:58}>> for requests
+log\n<<HRKU-AA{url:58}>>\nnext
+https://example.com/?k=<<HRKU-AA{url:58}>>&v=1
+# flyio_token
+KEY=<<fm2_{an:140}>>
+  "key": "<<fm2_{an:140}>>",
+using <<fm2_{an:140}>> for requests
+log\n<<fm2_{an:140}>>\nnext
+https://example.com/?k=<<fm2_{an:140}>>&v=1
+# vercel_token
+KEY=<<vcp_{url:56}>>
+  "key": "<<vcp_{url:56}>>",
+using <<vcp_{url:56}>> for requests
+log\n<<vcp_{url:56}>>\nnext
+https://example.com/?k=<<vcp_{url:56}>>&v=1
+# supabase_key
+KEY=<<sb_secret_{url:31}>>
+  "key": "<<sb_secret_{url:31}>>",
+using <<sb_secret_{url:31}>> for requests
+log\n<<sb_secret_{url:31}>>\nnext
+https://example.com/?k=<<sb_secret_{url:31}>>&v=1
+# planetscale_token
+KEY=<<pscale_tkn_{an:43}>>
+  "key": "<<pscale_tkn_{an:43}>>",
+using <<pscale_tkn_{an:43}>> for requests
+log\n<<pscale_tkn_{an:43}>>\nnext
+https://example.com/?k=<<pscale_tkn_{an:43}>>&v=1
+# neon_key
+KEY=<<napi_{an:64}>>
+  "key": "<<napi_{an:64}>>",
+using <<napi_{an:64}>> for requests
+log\n<<napi_{an:64}>>\nnext
+https://example.com/?k=<<napi_{an:64}>>&v=1
+# databricks_token
+KEY=<<dapi{hex:32}>>
+  "key": "<<dapi{hex:32}>>",
+using <<dapi{hex:32}>> for requests
+log\n<<dapi{hex:32}>>\nnext
+https://example.com/?k=<<dapi{hex:32}>>&v=1
+# github_token
+KEY=<<ghp_{an:36}>>
+  "key": "<<ghp_{an:36}>>",
+using <<ghp_{an:36}>> for requests
+log\n<<ghp_{an:36}>>\nnext
+https://example.com/?k=<<ghp_{an:36}>>&v=1
+GITHUB_TOKEN=<<ghs_{d:7}_eyJ{url:80}.eyJ{url:200}.{url:342}>>
+https://x-access-token:<<ghs_{an:36}>>@github.com/o/r
+# github_pat
+KEY=<<github_pat_{an:22}_{an:59}>>
+  "key": "<<github_pat_{an:22}_{an:59}>>",
+using <<github_pat_{an:22}_{an:59}>> for requests
+log\n<<github_pat_{an:22}_{an:59}>>\nnext
+https://example.com/?k=<<github_pat_{an:22}_{an:59}>>&v=1
+# gitlab_token
+KEY=<<glpat-{url:20}>>
+  "key": "<<glpat-{url:20}>>",
+using <<glpat-{url:20}>> for requests
+log\n<<glpat-{url:20}>>\nnext
+https://example.com/?k=<<glpat-{url:20}>>&v=1
+# npm_token
+KEY=<<npm_{an:36}>>
+  "key": "<<npm_{an:36}>>",
+using <<npm_{an:36}>> for requests
+log\n<<npm_{an:36}>>\nnext
+https://example.com/?k=<<npm_{an:36}>>&v=1
+# pypi_token
+KEY=<<pypi-AgEIcHlwaS5vcmc{url:150}>>
+  "key": "<<pypi-AgEIcHlwaS5vcmc{url:150}>>",
+using <<pypi-AgEIcHlwaS5vcmc{url:150}>> for requests
+log\n<<pypi-AgEIcHlwaS5vcmc{url:150}>>\nnext
+https://example.com/?k=<<pypi-AgEIcHlwaS5vcmc{url:150}>>&v=1
+# rubygems_key
+KEY=<<rubygems_{hex:48}>>
+  "key": "<<rubygems_{hex:48}>>",
+using <<rubygems_{hex:48}>> for requests
+log\n<<rubygems_{hex:48}>>\nnext
+https://example.com/?k=<<rubygems_{hex:48}>>&v=1
+# dockerhub_token
+KEY=<<dckr_pat_{url:27}>>
+  "key": "<<dckr_pat_{url:27}>>",
+using <<dckr_pat_{url:27}>> for requests
+log\n<<dckr_pat_{url:27}>>\nnext
+https://example.com/?k=<<dckr_pat_{url:27}>>&v=1
+# jfrog_key
+KEY=<<AKCp{an:69}>>
+  "key": "<<AKCp{an:69}>>",
+using <<AKCp{an:69}>> for requests
+log\n<<AKCp{an:69}>>\nnext
+https://example.com/?k=<<AKCp{an:69}>>&v=1
+# stripe_key
+KEY=<<sk_live_{an:99}>>
+  "key": "<<sk_live_{an:99}>>",
+using <<sk_live_{an:99}>> for requests
+log\n<<sk_live_{an:99}>>\nnext
+https://example.com/?k=<<sk_live_{an:99}>>&v=1
+STRIPE_WEBHOOK_SECRET=<<whsec_{an:32}>>
+STRIPE=<<rk_live_{an:24}>>
+# shopify_token
+KEY=<<shpat_{hex:32}>>
+  "key": "<<shpat_{hex:32}>>",
+using <<shpat_{hex:32}>> for requests
+log\n<<shpat_{hex:32}>>\nnext
+https://example.com/?k=<<shpat_{hex:32}>>&v=1
+# square_token
+KEY=<<sq0atp-{url:22}>>
+  "key": "<<sq0atp-{url:22}>>",
+using <<sq0atp-{url:22}>> for requests
+log\n<<sq0atp-{url:22}>>\nnext
+https://example.com/?k=<<sq0atp-{url:22}>>&v=1
+# anthropic_key
+KEY=<<sk-ant-api03-{url:93}AA>>
+  "key": "<<sk-ant-api03-{url:93}AA>>",
+using <<sk-ant-api03-{url:93}AA>> for requests
+log\n<<sk-ant-api03-{url:93}AA>>\nnext
+https://example.com/?k=<<sk-ant-api03-{url:93}AA>>&v=1
+# openai_key
+KEY=<<sk-proj-{url:74}T3Blb{an:0}kFJ{url:74}>>
+  "key": "<<sk-proj-{url:74}T3Blb{an:0}kFJ{url:74}>>",
+using <<sk-proj-{url:74}T3Blb{an:0}kFJ{url:74}>> for requests
+log\n<<sk-proj-{url:74}T3Blb{an:0}kFJ{url:74}>>\nnext
+https://example.com/?k=<<sk-proj-{url:74}T3Blb{an:0}kFJ{url:74}>>&v=1
+# huggingface_token
+KEY=<<hf_{al:34}>>
+  "key": "<<hf_{al:34}>>",
+using <<hf_{al:34}>> for requests
+log\n<<hf_{al:34}>>\nnext
+https://example.com/?k=<<hf_{al:34}>>&v=1
+# groq_key
+KEY=<<gsk_{an:52}>>
+  "key": "<<gsk_{an:52}>>",
+using <<gsk_{an:52}>> for requests
+log\n<<gsk_{an:52}>>\nnext
+https://example.com/?k=<<gsk_{an:52}>>&v=1
+# xai_key
+KEY=<<xai-{an:80}>>
+  "key": "<<xai-{an:80}>>",
+using <<xai-{an:80}>> for requests
+log\n<<xai-{an:80}>>\nnext
+https://example.com/?k=<<xai-{an:80}>>&v=1
+# openrouter_key
+KEY=<<sk-or-v1-{hex:64}>>
+  "key": "<<sk-or-v1-{hex:64}>>",
+using <<sk-or-v1-{hex:64}>> for requests
+log\n<<sk-or-v1-{hex:64}>>\nnext
+https://example.com/?k=<<sk-or-v1-{hex:64}>>&v=1
+# perplexity_key
+KEY=<<pplx-{an:48}>>
+  "key": "<<pplx-{an:48}>>",
+using <<pplx-{an:48}>> for requests
+log\n<<pplx-{an:48}>>\nnext
+https://example.com/?k=<<pplx-{an:48}>>&v=1
+# replicate_token
+KEY=<<r8_{an:37}>>
+  "key": "<<r8_{an:37}>>",
+using <<r8_{an:37}>> for requests
+log\n<<r8_{an:37}>>\nnext
+https://example.com/?k=<<r8_{an:37}>>&v=1
+# nvidia_key
+KEY=<<nvapi-{url:64}>>
+  "key": "<<nvapi-{url:64}>>",
+using <<nvapi-{url:64}>> for requests
+log\n<<nvapi-{url:64}>>\nnext
+https://example.com/?k=<<nvapi-{url:64}>>&v=1
+# pinecone_key
+KEY=<<pcsk_{an:6}_{an:63}>>
+  "key": "<<pcsk_{an:6}_{an:63}>>",
+using <<pcsk_{an:6}_{an:63}>> for requests
+log\n<<pcsk_{an:6}_{an:63}>>\nnext
+https://example.com/?k=<<pcsk_{an:6}_{an:63}>>&v=1
+# langsmith_key
+KEY=<<lsv2_pt_{hex:32}_{hex:10}>>
+  "key": "<<lsv2_pt_{hex:32}_{hex:10}>>",
+using <<lsv2_pt_{hex:32}_{hex:10}>> for requests
+log\n<<lsv2_pt_{hex:32}_{hex:10}>>\nnext
+https://example.com/?k=<<lsv2_pt_{hex:32}_{hex:10}>>&v=1
+# langfuse_key
+KEY=<<sk-lf-{hex:8}-{hex:4}-{hex:4}-{hex:4}-{hex:12}>>
+  "key": "<<sk-lf-{hex:8}-{hex:4}-{hex:4}-{hex:4}-{hex:12}>>",
+using <<sk-lf-{hex:8}-{hex:4}-{hex:4}-{hex:4}-{hex:12}>> for requests
+log\n<<sk-lf-{hex:8}-{hex:4}-{hex:4}-{hex:4}-{hex:12}>>\nnext
+https://example.com/?k=<<sk-lf-{hex:8}-{hex:4}-{hex:4}-{hex:4}-{hex:12}>>&v=1
+# wandb_key
+KEY=<<wandb_v1_{an:77}>>
+  "key": "<<wandb_v1_{an:77}>>",
+using <<wandb_v1_{an:77}>> for requests
+log\n<<wandb_v1_{an:77}>>\nnext
+https://example.com/?k=<<wandb_v1_{an:77}>>&v=1
+# slack_token
+KEY=<<xoxb-{d:12}-{d:13}-{an:24}>>
+  "key": "<<xoxb-{d:12}-{d:13}-{an:24}>>",
+using <<xoxb-{d:12}-{d:13}-{an:24}>> for requests
+log\n<<xoxb-{d:12}-{d:13}-{an:24}>>\nnext
+https://example.com/?k=<<xoxb-{d:12}-{d:13}-{an:24}>>&v=1
+# slack_webhook
+https://hooks.slack.com/services/<<T{AN:8}/B{AN:10}/{an:24}>>
+curl -d x 'https://hooks.slack.com/services/<<T{AN:8}/B{AN:10}/{an:24}>>'
+url: https://hooks.slack.com/triggers/<<T{AN:8}/{d:13}/{an:32}>>
+"webhook":"https://hooks.slack.com/services/<<T{AN:8}/B{AN:10}/{an:24}>>"
+POST https://hooks.slack.com/workflows/<<T{AN:8}/A{AN:10}/{d:18}/{an:24}>> 200
+# discord_webhook
+https://discord.com/api/webhooks/{d:18}/<<{url:68}>>
+https://discordapp.com/api/webhooks/{d:18}/<<{url:68}>>
+https://ptb.discord.com/api/v10/webhooks/{d:19}/<<{url:68}>>
+"hook": "https://discord.com/api/webhooks/{d:18}/<<{url:68}>>"
+DISCORD=https://discord.com/api/webhooks/{d:18}/<<{url:68}>>
+# telegram_token
+TELEGRAM=<<{d:10}:AA{url:33}>>
+"bot": "<<{d:9}:AA{url:33}>>"
+using <<{d:10}:AA{url:33}>> now
+bot: <<{d:10}:AA{url:33}>>
+('<<{d:10}:AA{url:33}>>')
+# sendgrid_key
+KEY=<<SG.{url:22}.{url:43}>>
+  "key": "<<SG.{url:22}.{url:43}>>",
+using <<SG.{url:22}.{url:43}>> for requests
+log\n<<SG.{url:22}.{url:43}>>\nnext
+https://example.com/?k=<<SG.{url:22}.{url:43}>>&v=1
+# twilio_key
+TWILIO_API_KEY=<<SK{hex:32}>>
+twilio key <<SK{hex:32}>>
+"twilio": "<<SK{hex:32}>>"
+twilio: { sid: '<<SK{hex:32}>>' }
+https://api.twilio.com/Keys/<<SK{hex:32}>>.json
+# brevo_key
+KEY=<<xkeysib-{hex:64}-{an:16}>>
+  "key": "<<xkeysib-{hex:64}-{an:16}>>",
+using <<xkeysib-{hex:64}-{an:16}>> for requests
+log\n<<xkeysib-{hex:64}-{an:16}>>\nnext
+https://example.com/?k=<<xkeysib-{hex:64}-{an:16}>>&v=1
+# resend_key
+KEY=<<re_{b58:8}_{b58:24}>>
+  "key": "<<re_{b58:8}_{b58:24}>>",
+using <<re_{b58:8}_{b58:24}>> for requests
+log\n<<re_{b58:8}_{b58:24}>>\nnext
+https://example.com/?k=<<re_{b58:8}_{b58:24}>>&v=1
+# vault_token
+KEY=<<hvs.{url:95}>>
+  "key": "<<hvs.{url:95}>>",
+using <<hvs.{url:95}>> for requests
+log\n<<hvs.{url:95}>>\nnext
+https://example.com/?k=<<hvs.{url:95}>>&v=1
+# terraform_token
+token = "<<{an:14}.atlasv1.{an:67}>>"
+TFE=<<{an:14}.atlasv1.{an:67}>>
+using <<{an:14}.atlasv1.{an:60}>>
+"t":"<<{an:14}.atlasv1.{an:67}>>"
+x: <<{an:14}.atlasv1.{an:67}>>
+# pulumi_token
+KEY=<<pul-{hex:40}>>
+  "key": "<<pul-{hex:40}>>",
+using <<pul-{hex:40}>> for requests
+log\n<<pul-{hex:40}>>\nnext
+https://example.com/?k=<<pul-{hex:40}>>&v=1
+# doppler_token
+KEY=<<dp.pt.{an:43}>>
+  "key": "<<dp.pt.{an:43}>>",
+using <<dp.pt.{an:43}>> for requests
+log\n<<dp.pt.{an:43}>>\nnext
+https://example.com/?k=<<dp.pt.{an:43}>>&v=1
+# onepassword_token
+KEY=<<ops_eyJ{an:300}>>
+  "key": "<<ops_eyJ{an:300}>>",
+using <<ops_eyJ{an:300}>> for requests
+log\n<<ops_eyJ{an:300}>>\nnext
+https://example.com/?k=<<ops_eyJ{an:300}>>&v=1
+# age_secret_key
+KEY=<<AGE-SECRET-KEY-1{AN:58}>>
+  "key": "<<AGE-SECRET-KEY-1{AN:58}>>",
+using <<AGE-SECRET-KEY-1{AN:58}>> for requests
+log\n<<AGE-SECRET-KEY-1{AN:58}>>\nnext
+https://example.com/?k=<<AGE-SECRET-KEY-1{AN:58}>>&v=1
+# tailscale_key
+KEY=<<tskey-auth-k{an:9}CNTRL-{an:32}>>
+  "key": "<<tskey-auth-k{an:9}CNTRL-{an:32}>>",
+using <<tskey-auth-k{an:9}CNTRL-{an:32}>> for requests
+log\n<<tskey-auth-k{an:9}CNTRL-{an:32}>>\nnext
+https://example.com/?k=<<tskey-auth-k{an:9}CNTRL-{an:32}>>&v=1
+# grafana_token
+KEY=<<glsa_{an:32}_{hex:8}>>
+  "key": "<<glsa_{an:32}_{hex:8}>>",
+using <<glsa_{an:32}_{hex:8}>> for requests
+log\n<<glsa_{an:32}_{hex:8}>>\nnext
+https://example.com/?k=<<glsa_{an:32}_{hex:8}>>&v=1
+# sentry_token
+KEY=<<sntryu_{hex:64}>>
+  "key": "<<sntryu_{hex:64}>>",
+using <<sntryu_{hex:64}>> for requests
+log\n<<sntryu_{hex:64}>>\nnext
+https://example.com/?k=<<sntryu_{hex:64}>>&v=1
+# newrelic_key
+KEY=<<NRAK-{AN:27}>>
+  "key": "<<NRAK-{AN:27}>>",
+using <<NRAK-{AN:27}>> for requests
+log\n<<NRAK-{AN:27}>>\nnext
+https://example.com/?k=<<NRAK-{AN:27}>>&v=1
+# dynatrace_token
+KEY=<<dt0c01.{AN:24}.{AN:64}>>
+  "key": "<<dt0c01.{AN:24}.{AN:64}>>",
+using <<dt0c01.{AN:24}.{AN:64}>> for requests
+log\n<<dt0c01.{AN:24}.{AN:64}>>\nnext
+https://example.com/?k=<<dt0c01.{AN:24}.{AN:64}>>&v=1
+# posthog_key
+KEY=<<phx_{an:43}>>
+  "key": "<<phx_{an:43}>>",
+using <<phx_{an:43}>> for requests
+log\n<<phx_{an:43}>>\nnext
+https://example.com/?k=<<phx_{an:43}>>&v=1
+# circleci_token
+KEY=<<CCIPAT_{an:22}_{hex:40}>>
+  "key": "<<CCIPAT_{an:22}_{hex:40}>>",
+using <<CCIPAT_{an:22}_{hex:40}>> for requests
+log\n<<CCIPAT_{an:22}_{hex:40}>>\nnext
+https://example.com/?k=<<CCIPAT_{an:22}_{hex:40}>>&v=1
+# buildkite_token
+KEY=<<bkua_{hex:40}>>
+  "key": "<<bkua_{hex:40}>>",
+using <<bkua_{hex:40}>> for requests
+log\n<<bkua_{hex:40}>>\nnext
+https://example.com/?k=<<bkua_{hex:40}>>&v=1
+# sonar_token
+KEY=<<squ_{hex:40}>>
+  "key": "<<squ_{hex:40}>>",
+using <<squ_{hex:40}>> for requests
+log\n<<squ_{hex:40}>>\nnext
+https://example.com/?k=<<squ_{hex:40}>>&v=1
+# postman_key
+KEY=<<PMAK-{hex:24}-{hex:34}>>
+  "key": "<<PMAK-{hex:24}-{hex:34}>>",
+using <<PMAK-{hex:24}-{hex:34}>> for requests
+log\n<<PMAK-{hex:24}-{hex:34}>>\nnext
+https://example.com/?k=<<PMAK-{hex:24}-{hex:34}>>&v=1
+# sourcegraph_token
+KEY=<<sgp_{hex:16}_{hex:40}>>
+  "key": "<<sgp_{hex:16}_{hex:40}>>",
+using <<sgp_{hex:16}_{hex:40}>> for requests
+log\n<<sgp_{hex:16}_{hex:40}>>\nnext
+https://example.com/?k=<<sgp_{hex:16}_{hex:40}>>&v=1
+# docker_swarm_token
+KEY=<<SWMTKN-1-{lan:50}-{lan:25}>>
+  "key": "<<SWMTKN-1-{lan:50}-{lan:25}>>",
+using <<SWMTKN-1-{lan:50}-{lan:25}>> for requests
+log\n<<SWMTKN-1-{lan:50}-{lan:25}>>\nnext
+https://example.com/?k=<<SWMTKN-1-{lan:50}-{lan:25}>>&v=1
+# notion_token
+KEY=<<ntn_{d:11}{an:35}>>
+  "key": "<<ntn_{d:11}{an:35}>>",
+using <<ntn_{d:11}{an:35}>> for requests
+log\n<<ntn_{d:11}{an:35}>>\nnext
+https://example.com/?k=<<ntn_{d:11}{an:35}>>&v=1
+# linear_key
+KEY=<<lin_api_{an:40}>>
+  "key": "<<lin_api_{an:40}>>",
+using <<lin_api_{an:40}>> for requests
+log\n<<lin_api_{an:40}>>\nnext
+https://example.com/?k=<<lin_api_{an:40}>>&v=1
+# figma_token
+KEY=<<figd_{url:40}>>
+  "key": "<<figd_{url:40}>>",
+using <<figd_{url:40}>> for requests
+log\n<<figd_{url:40}>>\nnext
+https://example.com/?k=<<figd_{url:40}>>&v=1
+# atlassian_token
+KEY=<<ATATT3xFfGF0{url:170}>>
+  "key": "<<ATATT3xFfGF0{url:170}>>",
+using <<ATATT3xFfGF0{url:170}>> for requests
+log\n<<ATATT3xFfGF0{url:170}>>\nnext
+https://example.com/?k=<<ATATT3xFfGF0{url:170}>>&v=1
+# airtable_token
+KEY=<<pat{an:14}.{hex:64}>>
+  "key": "<<pat{an:14}.{hex:64}>>",
+using <<pat{an:14}.{hex:64}>> for requests
+log\n<<pat{an:14}.{hex:64}>>\nnext
+https://example.com/?k=<<pat{an:14}.{hex:64}>>&v=1
+# jwt
+<<eyJ{url:33}.eyJ{url:60}.{url:43}>>
+token=<<eyJ{url:33}.eyJ{url:60}.{url:342}>>
+Bearer <<eyJ{url:33}.eyJ{url:60}.{url:43}>>
+"id_token":"<<eyJ{url:33}.eyJ{url:60}.{url:43}>>"
+?jwt=<<eyJ{url:33}.eyJ{url:60}.{url:43}>>&x=1
+# encoded_private_key
+  tls.key: <<LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQo{an:400}>>
+key=<<LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCk{an:400}>>
+"k":"<<LS0tLS1CRUdJTiBPUEVOU1NIIFBSSVZBVEUgS0VZLS0tLS0K{an:400}>>"
+<<LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0t{an:200}==>>
+client-key-data: <<LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCk{an:40}>>
+# db_url_password
+DATABASE_URL=postgres://app:<<{an:24}>>@db:5432/x
+redis://:<<{an:24}>>@cache:6379/0
+postgres://app:<<pa/{an:12}>>@db:5432/x
+postgres://app:<<Xy@{an:12}>>@db:5432/x
+url = "mongodb+srv://u:<<{an:10}>>@c.example.net/?retryWrites=true"
+https://user:<<{an:10}>>@example.com/a@b
+amqp://u:<<p?{an:9}#1>>@mq
+git clone https://<<{hex:39}7>>@github.com/o/r
+# auth_header
+Authorization: Bearer <<{an:39}7>>
+> authorization: Basic <<{an:23}7>>
+"Authorization": "token <<{an:39}7>>"
+Proxy-Authorization: Basic <<{an:23}7==>>
+sending Bearer <<{an:39}7>>
+Authorization: <<{an:39}7>>
+> Authorization: Basic <<dXNlcjpwYXNz>>
+map[Authorization:[Basic <<{an:23}7>>]]
+Authorization: Bearer <<{al:35}A>>
+# cookie_header
+Cookie: <<sid={an:32}; theme=dark>>
+< set-cookie: <<session={an:32}; Path=/; HttpOnly>>
+curl -H 'Cookie: <<a={an:20}>>'
+Set-Cookie: <<id={an:20}>>
+> Cookie: <<_gitlab_session={hex:32}>>
+# curl_user
+curl -u admin:<<{an:12}>> https://x
++ curl --user 'admin:<<{an:12}>>' https://x
+curl -s -uadmin:<<{an:12}>> x
+curl -u "a:<<{an:12}>>" x
+curl --user=a:<<{an:9}>> x
+curl -su admin:<<{an:9}>> https://x
+# named_secret
+DB_PASSWORD=<<{an:20}>>
+      POSTGRES_PASSWORD: <<{an:19}7>>
+  password: <<{an:31}7>>
+"api_key": "<<{an:31}7>>"
+REDIS_PASSWORD="<<{an:3}7 {an:9}>>"
+"Env": ["POSTGRES_PASSWORD=<<{an:12}>>", "PATH=/bin"]
+mysqldump --password=<<{an:11}7>> db
+tool --api-token <<{an:19}7>> run
+Server=x;Password=<<{an:11}7>>;Database=y
+https://x.test/cb?access_token=<<{an:19}7>>&state=1
+{\"client_secret\":\"<<{an:19}7>>\"}
+SECRET_KEY_BASE_TOKEN=<<{hex:64}>>
+PrivateKey = <<{an:42}7=>>
+x-api-key: <<{an:19}7>>
+DB_PASS=<<{an:14}>>
+Server=db;Uid=sa;Pwd=<<{an:13}7>>;
+APP_SECRETS=<<{an:20}>>
+JWT_SECRET_VALUE=<<{an:20}>>
+API_KEY_V2=<<{an:20}>>
+password: <<correcthorsebattery>>
+{"password":"<<S3cr3t P@ss w0rd>>"}
+spring.datasource.password=<<Abc$def{d:2}>>
+password: <<48{d:4}>>
+  password: <<aHVudGVy>>
+DB_PASSWORD=<<(aB3{an:6})>>
+DB_PASSWORD=<</aB3/{an:5}>>
+DB_PASSWORD=<<correct horse battery staple>>
+password=<<abcDEF12&ghi{an:5}>>
+<password><<{an:11}7>></password>
+["--password","<<{an:11}7>>"]
+{"name":"DB_PASSWORD","value":"<<{an:14}>>"}
+map[X-Api-Key:[<<{an:19}7>>]]
+DB_PASSWORD=<<{an:14}>> ./run.sh now
+MYSQL_ROOT_PASSWORD: <<kJ8(vT2{an:3}>>
+spring.datasource.password=<<kJ8|vT2{an:3}>>
+password: <<kJ8;vT2{an:3}>>
+password: <<kJ8<vT>2{an:3}>>
+api_token: <<kJ8!vT2$q?9zL&m{an:3}2>>
+AWS Secret Access Key [None]: <<{b64:40}>>
+  cookie: '<<sid={an:20}; theme=dark>>',
+machine h.example.com login jo password <<{an:10}7>>
+"auth": "<<am86aHVudGVyMnB3OTk=>>"
+"name": "cookie", "value": "<<sid={an:20}7>>"

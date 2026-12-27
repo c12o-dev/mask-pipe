@@ -38,7 +38,7 @@
 Claude Code がこのリポジトリで作業するときは以下に従ってください:
 
 1. **コード変更前にSpec確認**: 該当する `docs/specs/NNN-*.md` を Read してから実装する
-2. **Issue番号を要求**: 明示的な Issue 番号がない変更は、まず Issue を立てるか `--no-verify` 的なショートカットを取らない
+2. **Issue番号を要求**: 明示的な Issue 番号がない変更は、まず Issue を立てる。毎日の自動保守だけは例外で、`docs/maintenance-log.md` の行がIssueの代わりになる
 3. **SpecとコードをPRで同時更新**: 振る舞いが変わるならSpecも必ず更新
 4. **ADRを書く**: 後戻りしにくい技術選定（言語・依存関係・アーキテクチャ）は `docs/adr/NNNN-*.md` に記録
 5. **テスト優先**: パターン追加や挙動変更は失敗するテストを先に書いてから実装する
@@ -46,9 +46,7 @@ Claude Code がこのリポジトリで作業するときは以下に従って�
 ### よくある作業パターン
 
 **新しい組み込みパターンを追加したい:**
-1. `pattern_proposal` Issueを立てる（5個以上のmatch例・no-match例を含める）
-2. `docs/specs/002-pattern-library.md` を更新するPR
-3. 実装PR（`patterns/` ディレクトリ＋テスト）
+`/pattern-new <id>` の手順に従う。`patterns/builtins.go` に1件足し、例を `must_redact.txt` にも写す
 
 **CLIフラグを追加したい:**
 1. `feature` または `spec_change` Issue
@@ -65,6 +63,11 @@ Claude Code がこのリポジトリで作業するときは以下に従って�
 |---|---|
 | `docs/specs/` | 製品仕様。振る舞い・契約・パターン。**実装の前にここを更新する** |
 | `docs/adr/` | アーキテクチャ決定記録。後戻りしにくい選択の理由 |
+| `docs/maintenance.md` | 自動保守とリリースの取り決め。**誰が何をしてよいか、いつ止めるか** |
+| `patterns/` | 検出ルールの表と、文脈で判断するルール |
+| `internal/engine/` | 伏せる処理の本体。保証は `docs/specs/005-engine.md` |
+| `internal/mutants/` | わざとコードを壊し、テストが気づくか確かめる |
+| `scripts/` | リリースのビルドと、後退を止める `ratchet.sh` |
 | `.github/ISSUE_TEMPLATE/` | Issueフォーム |
 | `.github/PULL_REQUEST_TEMPLATE.md` | PRテンプレート |
 | `.claude/` | Claude Code用のコマンド・エージェント・権限設定 |
@@ -79,7 +82,9 @@ Claude Code がこのリポジトリで作業するときは以下に従って�
 |---|---|---|
 | コマンド | `/spec-new <NNN> <title>` | `docs/specs/NNN-*.md` を雛形から作成 + 索引更新 |
 | コマンド | `/adr-new <NNNN> <title>` | `docs/adr/NNNN-*.md` をテンプレから作成 + 索引更新 |
-| コマンド | `/pattern-new <pattern_id>` | Spec更新 + コード雛形 + テスト雛形を同時生成 |
+| コマンド | `/pattern-new <pattern_id>` | 検出ルールを1件足す |
+| スキル | `daily-maintenance` | 毎日の無人保守の手順 |
+| スキル | `verify-engine` | エンジンを変えたときの検証手順 |
 | エージェント | `pattern-reviewer` | 新パターンの誤検知リスクを実コーパスで検証 |
 
 `.claude/settings.json` は `go test`・`go build`・`gh issue view` 等を allow、`.env`・`~/.ssh/**` を deny、`git push` や `gh pr create` は ask。セキュリティツールとして**自身のシークレット取り扱いに厳格**であることを設定レベルで表明しています。
@@ -87,16 +92,18 @@ Claude Code がこのリポジトリで作業するときは以下に従って�
 ## 言語・技術スタック
 
 - **実装言語**: Go（`docs/adr/0001-language-go.md` 参照）
-- **ビルド**: `go build` / 将来は `goreleaser` でクロスコンパイル配布
-- **テスト**: Go標準 `testing` パッケージ。パターンは `patterns/patterns_test.go` に網羅
+- **ビルド**: `go build`。配布物は `scripts/build-release.sh`（`docs/adr/0008-releases.md`）
+- **テスト**: `go test ./...`、`go run ./internal/mutants`。考え方は `docs/adr/0007-verification.md`
 
 ## ルール
 
 - **コメントは非自明な「なぜ」のみ**。命名で「何」が分かるならコメント不要
-- **パターンの精度は再現率より優先**。誤検知1件は検出漏れ10件より嫌われる
+- **パターンの精度は再現率より優先**。普通の出力を壊さない。ただし秘密鍵と、`password` と書かれた値は伏せる側に倒す
+- **上限に達したら伏せる側に倒す**。迷ったときに表示する処理を書かない
+- **本物の鍵に似た文字列を書かない**。例は `ghp_{an:36}` のようなひな形で書く
 - **依存関係を増やすときはADRで正当化**。単機能の軽量バイナリであることが価値
-- **破壊的変更はmajor version bump必須**。CLIフラグの意味変更は破壊的変更
-- **セキュリティツールとしての責任**: `--verify-patterns` のような自己診断機能を落とさない
+- **破壊的変更は本人が決める**。1.0より前はminor、以後はmajorを上げる。CLIフラグの意味変更は破壊的変更
+- **セキュリティツールとしての責任**: `doctor` の自己診断を落とさない
 
 ## 参考
 

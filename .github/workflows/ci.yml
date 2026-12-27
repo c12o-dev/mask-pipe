@@ -4,37 +4,99 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+  schedule:
+    - cron: '23 20 * * *' # daily, for newly published vulnerabilities
+  workflow_dispatch:
+  workflow_call: # from release.yml
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
 jobs:
   test:
-    runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        go-version: ['1.23']
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: ${{ matrix.go-version }}
-
-      - name: Build
-        run: go build ./cmd/mask-pipe
-
-      - name: Test
-        run: go test -race -coverprofile=coverage.out ./...
-
-      - name: Vet
-        run: go vet ./...
-
-      - name: Format check
+          go-version: stable
+      - run: go vet ./...
+      - run: go test ./...
+      - if: runner.os == 'Linux'
         run: |
-          if [ -n "$(gofmt -l .)" ]; then
-            echo "Files not formatted:"
-            gofmt -l .
-            exit 1
+          test -z "$(gofmt -l . | tee /dev/stderr)"
+          go mod tidy -diff
+          go test -race -short ./...
+
+  # Randomised search for inputs that break a guarantee.
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - FuzzOutputDoesNotDependOnChunks
+          - FuzzEverythingElseIsPreserved
+          - FuzzTokenIsNeverShown
+          - FuzzKeywordSetMatchesNaiveSearch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - run: go test ./internal/engine -run '^$' -fuzz '^${{ matrix.target }}$' -fuzztime ${{ github.event_name == 'pull_request' && '90s' || '5m' }} -fuzzminimizetime 5x
+      - if: failure()
+        run: head -c 4000 internal/engine/testdata/fuzz/*/* | cat -v
+
+  # Tests that cannot fail prove nothing: break the code and see them fail.
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - run: go run ./internal/mutants
+
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+
+  # Fails when a pull request gives something up. The owner can merge anyway.
+  ratchet:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # For information. merge.yml decides, with the script from main.
+      - env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! git show "$BASE:scripts/ratchet.sh" >"$RUNNER_TEMP/ratchet.sh"; then
+            echo "The base branch has no ratchet yet."; exit 0
           fi
+          bash "$RUNNER_TEMP/ratchet.sh" "$(git merge-base "$BASE" HEAD^2)"

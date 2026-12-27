@@ -1,0 +1,19 @@
+version: 2
+# Regular updates wait a week, so that a hijacked release has time to be found
+# and withdrawn. Security updates are not delayed.
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

@@ -1,7 +1,7 @@
 # 002 — Built-in Pattern Library
 
 - **Status:** draft
-- **Last updated:** 2026-04-16
+- **Last updated:** 2026-12-26
 
 ## Summary
 
@@ -15,85 +15,48 @@ mask-pipe's reputation depends on not destroying normal output. A false positive
 
 Patterns that cannot meet this bar belong behind an opt-in flag or in a separate "strict" pattern pack, not in the default set.
 
-### Initial pattern set (v1)
+### The pattern set
 
-| ID | Name | Regex | Rationale |
-|---|---|---|---|
-| `aws_access_key` | AWS Access Key ID | `AKIA[0-9A-Z]{16}` | 20-char prefix is unique to AWS; virtually no false positives |
-| `aws_secret_key` | AWS Secret Access Key | `(?i)aws_secret_access_key\s*[=:]\s*([A-Za-z0-9/+=]{40})` | Context-dependent match (key=value form) to avoid false positives on arbitrary 40-char strings |
-| `github_token` | GitHub Token | `\bgh[pousr]_[A-Za-z0-9]{36,}` | GitHub's documented token prefix format; `\b` prevents mid-word FP; body is base62 (no `_`) |
-| `github_pat` | GitHub Fine-grained PAT | `\bgithub_pat_[A-Za-z0-9_]{80,}` | Longer prefix for fine-grained PATs; `\b` prevents mid-word FP |
-| `stripe_key` | Stripe API Key | `\b[sp]k_(?:live\|test)_[A-Za-z0-9]{24,}` | Stripe's documented prefix scheme; `\b` prevents `disk_test_...` FP class |
-| `jwt` | JSON Web Token | `eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+` | Three dot-separated base64 segments starting with JWT header |
-| `db_url_password` | DB URL password | `://[^:/\s]+:([^@/\s]+)@` | Captures the password portion only; `/` excluded from capture to avoid `host:port/path@` FP |
-| `pem_private_key` | PEM private key block | `-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----` | Multi-line; explicit markers mean no false positives |
+`patterns/builtins.go` is the list. `mask-pipe list-patterns` prints it. It has three layers:
+
+1. **Formats** with a fixed, distinctive prefix, such as `ghp_`. Virtually free of false positives.
+2. **Context**: a value is a secret because of what stands next to it, as in `DB_PASSWORD=…`, `Authorization: …` or `scheme://user:…@`. The value must also look like one: placeholders, paths, identifiers and code are left alone. "password" is taken more seriously than "token" or "secret", which are ordinary words in programs.
+3. **Known values** from `--secret-env`. Exact, for whatever the other two cannot know.
+
+Pattern IDs are stable: config files refer to them.
 
 ### Pattern metadata (required fields)
 
-Each pattern in the codebase MUST declare:
+Each entry declares an ID, name, keywords, a regex or matching function, examples, non-examples, the source of the format, and the date it was last checked. See `patterns/rule.go`.
 
-```go
-type Pattern struct {
-    ID          string         // Stable identifier (e.g., "aws_access_key")
-    Name        string         // Human-readable name
-    Regex       *regexp.Regexp
-    CaptureIdx  int            // Which capture group holds the value to mask (0 = entire match)
-    Replacement string         // "****" or custom per-pattern
-    Examples    []string       // At least 5 strings that SHOULD match
-    NonExamples []string       // At least 5 strings that SHOULD NOT match
-    Source      string         // URL to vendor doc or spec justifying the format
-    Multiline   bool           // If true, engine uses begin/end marker buffering (ADR 0004)
-    BeginMarker *regexp.Regexp // Line that starts a multi-line block (required if Multiline)
-    EndMarker   *regexp.Regexp // Line that ends a multi-line block (required if Multiline)
-}
-```
+Examples are templates such as `KEY=<<ghp_{an:36}>>`. Tests fill them with random characters, and `<<` and `>>` mark exactly what must be redacted. The repository therefore contains nothing that looks like a real key.
 
 ### Testing requirements
 
-Every pattern MUST have:
-
-- At least 5 positive test cases (`Examples`) based on real-world data (synthetic but realistic)
-- At least 5 negative test cases (`NonExamples`) specifically targeting common false-positive scenarios
-- A test that runs the pattern against a corpus of "realistic non-secret text" (e.g., code snippets, log lines) and asserts zero matches
-
-Patterns failing any of these tests MUST NOT ship in the default set.
+- At least 5 examples and 5 non-examples, the latter aimed at likely false positives
+- Each example is redacted exactly, and stays hidden when the input pauses at any byte
+- `testdata/ordinary_output.txt` passes unchanged
+- At most 40 of a million lines of the Go source tree are changed
+- `testdata/must_redact.txt` collects every example ever shipped and only grows
 
 ### Mask replacement format
 
-By default, a matched value is replaced with:
-
-```
-<first 4 chars><N-8 asterisks><last 4 chars>
-```
-
-Example: `AKIAIOSFODNN7EXAMPLE` → `AKIA************MPLE`
-
-Exceptions (full masking):
-
-- Passwords in DB URLs: fully masked (`****`), because first/last chars leak entropy
-- Private key blocks: replaced with a single `[REDACTED PRIVATE KEY]` line
-
-The `show_tail` config option controls the number of trailing characters shown (default `4`, `0` = full mask).
+A value is replaced with `[REDACTED:<id>]`. Up to 0.1, its first and last four characters were shown, which gives away most of a short password. `--show-tail` and `--mask-char` change the display; see [001](001-cli-interface.md).
 
 ### Adding a new pattern
 
-See [CONTRIBUTING.md — Proposing a new built-in pattern](../../CONTRIBUTING.md#proposing-a-new-built-in-pattern). Process:
+Use `/pattern-new` or edit the table by hand. A format needs a public source: vendor documentation, or a maintained rule set under a license that allows it, credited in `THIRD_PARTY_NOTICES.md`.
 
-1. Open a `pattern_proposal` issue with the regex, match/no-match examples, and source reference
-2. Open a spec PR updating this file with the pattern added to the table above
-3. Open an implementation PR adding the pattern to `patterns/` with tests
-
-### Patterns deliberately excluded from v1
+### Patterns deliberately excluded
 
 | Pattern | Reason |
 |---|---|
 | Credit card numbers | High false-positive risk on arbitrary 16-digit strings; PCI compliance is out of scope |
-| Generic "password" field | Too broad; moved behind opt-in `generic_password` pattern |
 | Email addresses | Not a secret; belongs in a separate PII-focused tool |
 | IP addresses | Not a secret; noise |
 | API keys without a documented prefix | No way to distinguish from random strings without entropy analysis |
 
-Entropy-based detection (as Gitleaks does) is explicitly rejected for v1 due to false-positive issues documented in competitor analysis.
+Entropy-based detection (as Gitleaks does) is explicitly rejected due to false-positive issues documented in competitor analysis.
 
 ## Non-goals
 
@@ -104,5 +67,4 @@ Entropy-based detection (as Gitleaks does) is explicitly rejected for v1 due to 
 ## Open questions
 
 - Should we adopt Gitleaks' pattern definitions wholesale as an optional import? Would inherit both their coverage AND their false-positive issues.
-- How do we handle patterns that require multi-line matching (e.g., YAML secrets blocks)? Current line-by-line engine is insufficient.
 - Should custom patterns be verified against the same 5-match-5-no-match requirement at config load time? Would improve user-defined pattern quality.

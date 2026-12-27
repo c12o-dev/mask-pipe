@@ -1,6 +1,6 @@
 # 0004 — Multi-line pattern matching via begin/end marker buffering
 
-- **Status:** accepted
+- **Status:** superseded-by-0006
 - **Date:** 2026-04-17
 
 ## Context

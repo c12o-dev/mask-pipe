@@ -1,0 +1,64 @@
+name: Merge
+
+# Merges a pull request of the maintenance session after its CI run succeeded.
+#
+# "workflow_run" always takes this file from main, never from the pull request,
+# so a change cannot rewrite the rules it is judged by. CI itself does run from
+# the pull request; that is sound because scripts/ratchet.sh, also taken from
+# main, refuses every change to a workflow. Code from the pull request is read
+# here and never run.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write # start workflows on main: merges with this token do not
+
+concurrency:
+  group: merge
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'claude/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Would this give anything up?
+        run: |
+          git fetch origin "$SHA"
+          git worktree add --detach "$RUNNER_TEMP/change" "$SHA"
+          ratchet=$PWD/scripts/ratchet.sh
+          base=$(git merge-base origin/main "$SHA")
+          cd "$RUNNER_TEMP/change" && bash "$ratchet" "$base"
+      - name: Merge
+        run: |
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base main --state open \
+            --json number,headRefOid,isDraft,labels \
+            --jq ".[] | select(.headRefOid == \"$SHA\" and (.isDraft | not) and all(.labels[]; .name != \"needs-owner\")) | .number")
+          if [ -z "$pr" ]; then
+            echo "Nothing to merge: closed, changed since, a draft, or labelled needs-owner." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$SHA"
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main -f urgent_only=true

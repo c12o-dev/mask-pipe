@@ -11,8 +11,11 @@ ADRs are append-only. Don't edit accepted ADRs; if a decision changes, write a n
 | [0001](0001-language-go.md) | Implementation language: Go | accepted |
 | [0002](0002-explicit-pipe-default.md) | Explicit pipe as default integration pattern | accepted |
 | [0003](0003-project-layout.md) | Project layout: `cmd/` + top-level `patterns/` + `internal/` | accepted |
-| [0004](0004-multiline-buffering.md) | Multi-line pattern matching via begin/end marker buffering | accepted |
+| [0004](0004-multiline-buffering.md) | Multi-line pattern matching via begin/end marker buffering | superseded by 0006 |
 | [0005](0005-toml-parser.md) | TOML parser: BurntSushi/toml | accepted |
+| [0006](0006-single-pass-engine.md) | One matching pass, private keys as a state machine | accepted |
+| [0007](0007-verification.md) | How the guarantees are verified | accepted |
+| [0008](0008-releases.md) | Weekly releases built with the Go toolchain | accepted |
 
 ## When to write an ADR
 

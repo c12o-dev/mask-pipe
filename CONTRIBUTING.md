@@ -57,7 +57,7 @@ Use the [spec change template](.github/ISSUE_TEMPLATE/spec_change.yml). Describe
 git clone https://github.com/c12o-dev/mask-pipe.git
 cd mask-pipe
 go test ./...
-go build -o mask-pipe .
+go build -o mask-pipe ./cmd/mask-pipe
 ```
 
 ### Before submitting a PR
@@ -65,10 +65,15 @@ go build -o mask-pipe .
 - [ ] Linked issue number in the PR description (`Fixes #N` or `Refs #N`)
 - [ ] `go test ./...` passes
 - [ ] `go vet ./...` is clean
-- [ ] `golangci-lint run` is clean (if configured)
+- [ ] `go run ./internal/mutants` catches every mutant, if you changed the engine
+- [ ] A line in `CHANGELOG.md` under the upcoming version, if users would notice
 - [ ] Spec updated if behavior changed
-- [ ] New patterns have 5+ match and 5+ no-match test cases
+- [ ] New patterns have 5+ match and 5+ no-match examples, written as templates (`ghp_{an:36}`), never as real-looking keys
 - [ ] No new dependencies without an ADR justifying them
+
+## Maintenance and releases
+
+Most maintenance is done by Claude in a daily session, and releases go out weekly once every check has passed. [docs/maintenance.md](docs/maintenance.md) describes the rules, and what is left to the owner.
 
 ## Architecture Decision Records
 

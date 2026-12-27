@@ -1,28 +1,155 @@
 name: Release
 
+# Releases the newest version in CHANGELOG.md if it has no tag yet. A release
+# is therefore requested by merging a version heading, and never happens twice.
+#
+# It goes out on Sunday. A section with a line "**Urgent:** <reason>" goes out as
+# soon as it is on main; docs/maintenance.md says what is urgent.
+#
+# Whether a person has to approve is a repository setting, not code: add
+# required reviewers to the environment "release" and the publish job waits for
+# them; leave the list empty and it goes ahead once every check has passed.
+
 on:
+  schedule:
+    - cron: '3 6 * * 0' # Sunday 15:03 in Japan; the full hour is often delayed
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    paths: [CHANGELOG.md]
+  workflow_dispatch:
+    inputs:
+      urgent_only:
+        description: Release only if the changelog marks the version as urgent
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
+
+defaults:
+  run:
+    shell: bash # with pipefail
 
 jobs:
-  release:
+  plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      version: ${{ steps.decide.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           fetch-depth: 0
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.23'
-
-      - uses: goreleaser/goreleaser-action@v6
-        with:
-          version: '~> v2'
-          args: release --clean
+      - id: decide
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          URGENT_ONLY: ${{ github.event_name == 'push' || inputs.urgent_only == true }}
+        run: |
+          set -euo pipefail
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          version=$(scripts/changelog.sh version)
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            say "v$version is already released; nothing to do."; exit 0
+          fi
+          if [ "$(printf '%s\n' "$version" "$(git tag -l 'v*' | tr -d v | sort -V | tail -1)" | sort -V | tail -1)" != "$version" ]; then
+            say "v$version is older than the newest tag."; exit 1
+          fi
+          if [ "$GITHUB_SHA" != "$(git rev-parse HEAD)" ]; then
+            say "main moved while this run was starting; the next run will handle it."; exit 1
+          fi
+          holds=$(gh issue list --repo "$GITHUB_REPOSITORY" --label release-hold --state open --json number --jq length)
+          if [ "$holds" -gt 0 ]; then
+            say "Held: $holds open issue(s) labelled release-hold."; exit 1
+          fi
+          if [ "$URGENT_ONLY" = true ]; then
+            reason=$(scripts/changelog.sh urgent "$version")
+            if [ -z "$reason" ]; then
+              say "v$version is not marked as urgent and waits for Sunday."; exit 0
+            fi
+            # Something is wrong if this happens twice in a day.
+            last=$(gh release view --repo "$GITHUB_REPOSITORY" --json publishedAt --jq .publishedAt)
+            if [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 86400 ]; then
+              say "The last release is less than a day old; the owner has to start this one."; exit 1
+            fi
+            say "Urgent: $reason"
+          elif [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # Let every change rest on main for a day before it reaches users.
+            age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+            if [ "$age" -lt 86400 ]; then
+              say "The last change is $((age / 3600)) h old; waiting for the next run."; exit 0
+            fi
+          fi
+          say "Releasing v$version from $GITHUB_SHA."
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  # Everything that must hold is checked again on the exact commit, without
+  # any permission to publish.
+  checks:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build twice and compare
+        run: |
+          scripts/build-release.sh "$VERSION" && cp dist/checksums.txt first.txt
+          scripts/build-release.sh "$VERSION" && diff first.txt dist/checksums.txt
+      - name: Try the binary
+        run: |
+          tar -xzf dist/mask-pipe_linux_amd64.tar.gz mask-pipe
+          ./mask-pipe version | grep -F "mask-pipe $VERSION "
+          ./mask-pipe doctor
+          test "$(echo 'id AKIAIOSFODNN7EXAMPLE' | ./mask-pipe)" = 'id [REDACTED:aws_access_key]'
+          packaging/homebrew/formula.sh "$VERSION" dist/checksums.txt | ruby -c
+
+  publish:
+    needs: [plan, checks, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: scripts/build-release.sh "$VERSION"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      # Publishing a complete draft in one step is what immutable releases need.
+      - run: |
+          scripts/changelog.sh notes "$VERSION" >notes.md
+          gh release create "v$VERSION" dist/* --draft --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md
+          gh release edit "v$VERSION" --draft=false --latest
+      - name: Check what users download
+        run: |
+          mkdir check && gh release download "v$VERSION" --dir check
+          diff dist/checksums.txt check/checksums.txt
+          (cd check && sha256sum --check checksums.txt)

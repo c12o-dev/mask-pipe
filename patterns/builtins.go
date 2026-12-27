@@ -1,13 +1,347 @@
 package patterns
 
-// Builtins is the default set of built-in patterns, in match-priority order.
-var Builtins = []*Pattern{
-	githubPAT,
-	githubToken,
-	awsAccessKey,
-	awsSecretKey,
-	stripeKey,
-	jwt,
-	dbURLPassword,
-	pemPrivateKey,
+import "regexp"
+
+func re(s string) *regexp.Regexp { return regexp.MustCompile(s) }
+
+// Formats marked betterleaks were checked against its MIT-licensed rule set;
+// see THIRD_PARTY_NOTICES.md.
+const (
+	betterleaks = "https://github.com/betterleaks/betterleaks/blob/main/config/betterleaks.toml"
+	checked     = "2026-12-26"
+)
+
+// prefixed builds a rule for a key that starts with a fixed, distinctive
+// prefix. sample is the body as an Expand template.
+func prefixed(id, name, expr, sample, source string, keywords ...string) Rule {
+	return Rule{
+		ID: id, Name: name, Keywords: keywords, Regex: re(expr),
+		Examples: []string{
+			"KEY=<<" + sample + ">>",
+			"  \"key\": \"<<" + sample + ">>\",",
+			"using <<" + sample + ">> for requests",
+			`log\n<<` + sample + `>>\nnext`,
+			"https://example.com/?k=<<" + sample + ">>&v=1",
+		},
+		NonExamples: []string{
+			keywords[0],
+			"prefix " + keywords[0] + " is reserved",
+			keywords[0] + "<your-key>",
+			keywords[0] + "...",
+			"my" + keywords[0] + "name",
+		},
+		Source: source, Verified: checked,
+	}
+}
+
+func with(r Rule, change func(*Rule)) Rule { change(&r); return r }
+
+// Builtins lists the rules in priority order: where matches overlap, the
+// earliest rule names the redaction.
+var Builtins = []Rule{
+	// --- Cloud platforms ---
+	with(prefixed("aws_access_key", "AWS access key ID", `(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}`, "AKIA{b32:16}",
+		"https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html", "AKIA", "ASIA", "ABIA", "ACCA"),
+		func(r *Rule) {
+			r.EndWord = true
+			r.Examples = append(r.Examples, `"AccessKeyId": "<<ASIA{b32:16}>>"`)
+			r.NonExamples = append(r.NonExamples, "AKIA{b32:40}", "XAKIA{b32:16}", "akia{lan:16}")
+		}),
+	{
+		ID: "aws_secret_key", Name: "AWS secret access key or session token", Context: true, SpaceSep: true, MidWord: true,
+		Keywords: []string{"secret_access_key", "secret access key", "secretaccesskey", "secret-access-key", "session_token", "sessiontoken", "security-token", "securitytoken"},
+		Regex:    re(`(?i)(?:secret[_ -]?access[_ -]?key(?:\s*\[[^\]]*\])?|(?:aws|amz)?[_-]?(?:session|security)[_-]?token)(?:\\?["'])?\s*[=:>|\s]\s*\\?["']?([A-Za-z0-9/+=%]{40,})`),
+		Group:    1,
+		Examples: []string{
+			"AWS_SECRET_ACCESS_KEY=<<{b64:40}>>",
+			`export AWS_SECRET_ACCESS_KEY="<<{b64:40}>>"`,
+			`        "SecretAccessKey": "<<{b64:40}>>",`,
+			"aws_secret_access_key = <<{b64:40}>>",
+			"AWS_SESSION_TOKEN=<<{b64:300}>>",
+			`"SessionToken": "<<{b64:300}>>"`,
+			"AWS Secret Access Key [None]: <<{b64:40}>>",
+			"<SecretAccessKey><<{b64:40}>></SecretAccessKey>", "|  SecretAccessKey  |  <<{b64:40}>>  |", "set -gx AWS_SECRET_ACCESS_KEY <<{b64:40}>>",
+			"https://b.s3.amazonaws.com/o?X-Amz-Security-Token=<<{an:120}>>&X-Amz-Date=1",
+		},
+		NonExamples: []string{
+			"AWS_SECRET_ACCESS_KEY=", "AWS_SECRET_ACCESS_KEY=$SECRET", "secret_access_key: <40 characters>",
+			"set aws_secret_access_key in ~/.aws/credentials", "sha1: {hex:40}",
+		},
+		Source: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html", Verified: checked,
+	},
+	{
+		ID: "aws_secret_unlabelled", Name: "AWS secret next to an access key ID", Keywords: []string{"AKIA", "ASIA"}, Find: findAWSNearKeyID, MidWord: true, Context: true, SpaceSep: true,
+		Examples: []string{
+			"CREDENTIALS\tAKIA{b32:16}\t2026-12-26T10:00:00Z\t<<{b64:36}Gz1x>>", "AKIA{b32:16} <<{b64:36}Gz1x>>", "AKIA{b32:16},<<{b64:36}Gz1x>>",
+			"id AKIA{b32:16} secret <<{b64:36}Gz1x>>", "ASIA{b32:16}\tsecret\t<<{b64:300}Gz>>",
+		},
+		NonExamples: []string{"AKIA{b32:16}", "AKIA{b32:16} {hex:40}", "{b64:40}", "AKIA {b64:40}", "AKIA{b32:16} sha256 {hex:64}"},
+		Source:      "https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-output-format.html", Verified: checked,
+	},
+	prefixed("aws_bedrock_key", "Amazon Bedrock API key", `ABSK[A-Za-z0-9+/]{109,269}={0,2}`, "ABSK{an:120}", betterleaks, "ABSK"),
+	with(prefixed("google_api_key", "Google API key", `AIza[A-Za-z0-9_-]{35}`, "AIza{url:35}",
+		"https://cloud.google.com/docs/authentication/api-keys", "AIza"), func(r *Rule) {}),
+	prefixed("google_gemini_key", "Google Gemini API key", `AQ\.Ab8RN6[A-Za-z0-9_-]{44}`, "AQ.Ab8RN6{url:44}", betterleaks, "AQ.Ab8RN6"),
+	prefixed("google_oauth", "Google OAuth token or client secret", `ya29\.[A-Za-z0-9_-]{30,}(?:\.[A-Za-z0-9_-]+)*|GOCSPX-[A-Za-z0-9_-]{28}`, "ya29.{url:120}",
+		"https://developers.google.com/identity/protocols/oauth2", "ya29.", "GOCSPX-"),
+	{
+		ID: "azure_storage_key", Name: "Azure storage account key", Context: true, Keywords: []string{"=="},
+		Regex: re(`(?i)key["']?\s*[=:]\s*["']?([A-Za-z0-9+/]{86}==)`), Group: 1, MidWord: true,
+		Examples: []string{
+			"AccountName=x;AccountKey=<<{b64:86}==>>;EndpointSuffix=core.windows.net",
+			`"accountKey": "<<{b64:86}==>>"`, "AZURE_STORAGE_KEY=<<{b64:86}==>>", "key: <<{b64:86}==>>", "storage_access_key = '<<{b64:86}==>>'",
+		},
+		NonExamples: []string{"AccountKey=", "AccountKey=<key>", "key: value", "{b64:86}==", "publickey {b64:30}=="},
+		Source:      "https://learn.microsoft.com/azure/storage/common/storage-configure-connection-string", Verified: checked,
+	},
+	{
+		ID: "azure_client_secret", Name: "Microsoft Entra client secret", Keywords: []string{"Q~"},
+		Regex: re(`[A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,34}`),
+		Examples: []string{
+			"AZURE_CLIENT_SECRET=<<{an:3}8Q~{an:34}>>", `"clientSecret": "<<{an:3}8Q~{an:34}>>"`, "secret <<{an:3}7Q~{an:33}>> created",
+			"--password <<{an:3}8Q~{an:34}>>", "value: <<{an:3}8Q~{an:31}>>",
+		},
+		NonExamples: []string{"Q~", "8Q~", "abc8Q~short", "FAQ~something", "Q~{an:34}"},
+		Source:      betterleaks, Verified: checked,
+	},
+	prefixed("digitalocean_token", "DigitalOcean token", `do[opr]_v1_[a-f0-9]{64}`, "dop_v1_{hex:64}",
+		"https://docs.digitalocean.com/reference/api/create-personal-access-token/", "dop_v1_", "doo_v1_", "dor_v1_"),
+	prefixed("cloudflare_token", "Cloudflare API token", `cf[ua]t_[A-Za-z0-9]{40}[a-f0-9]{8}|v1\.0-[a-f0-9]{24}-[a-f0-9]{146}`, "cfut_{an:40}{hex:8}", betterleaks, "cfut_", "cfat_", "v1.0-"),
+	prefixed("heroku_key", "Heroku API key", `HRKU-AA[0-9A-Za-z_-]{58}`, "HRKU-AA{url:58}", betterleaks, "HRKU-AA"),
+	prefixed("flyio_token", "Fly.io access token", `(?:FlyV1 )?fm[12][a-z]?_[A-Za-z0-9+/=_-]{100,}`, "fm2_{an:140}", betterleaks, "fm1", "fm2_"),
+	prefixed("vercel_token", "Vercel token", `vc[kaprit]_[A-Za-z0-9_-]{56}`, "vcp_{url:56}", betterleaks, "vck_", "vca_", "vcp_", "vcr_", "vci_"),
+	prefixed("supabase_key", "Supabase key", `sbp_[a-z0-9_-]{40}|sb_secret_[A-Za-z0-9_-]{31}`, "sb_secret_{url:31}", betterleaks, "sb_secret_", "sbp_"),
+	prefixed("planetscale_token", "PlanetScale token", `pscale_(?:tkn|pw|oauth)_[A-Za-z0-9=._-]{32,64}`, "pscale_tkn_{an:43}", betterleaks, "pscale_tkn_", "pscale_pw_", "pscale_oauth_"),
+	prefixed("neon_key", "Neon API key", `napi_[A-Za-z0-9]{64}`, "napi_{an:64}", betterleaks, "napi_"),
+	prefixed("databricks_token", "Databricks token", `dapi[a-f0-9]{32}(?:-[0-9])?`, "dapi{hex:32}", betterleaks, "dapi"),
+
+	// --- Source hosting and packages ---
+	with(prefixed("github_token", "GitHub token", `gh[pour]_[A-Za-z0-9]{36,}|ghs_[A-Za-z0-9._-]{36,}`, "ghp_{an:36}",
+		"https://docs.github.com/authentication/keeping-your-account-and-data-secure/about-authentication-to-github", "ghp_", "gho_", "ghu_", "ghs_", "ghr_"),
+		func(r *Rule) {
+			r.Examples = append(r.Examples, "GITHUB_TOKEN=<<ghs_{d:7}_eyJ{url:80}.eyJ{url:200}.{url:342}>>", "https://x-access-token:<<ghs_{an:36}>>@github.com/o/r")
+		}),
+	prefixed("github_pat", "GitHub fine-grained token", `github_pat_[A-Za-z0-9_]{80,}`, "github_pat_{an:22}_{an:59}",
+		"https://docs.github.com/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens", "github_pat_"),
+	prefixed("gitlab_token", "GitLab token", `gl(?:pat|rt|dt|cbt|ptt|ft|soat|agent|oas|imt|ffct)-[A-Za-z0-9_.-]{20,}|GR1348941[A-Za-z0-9_-]{20}`, "glpat-{url:20}",
+		"https://docs.gitlab.com/security/tokens/", "glpat-", "glrt-", "gldt-", "glcbt-", "glptt-", "glft-", "glsoat-", "glagent-", "gloas-", "glimt-", "glffct-", "GR1348941"),
+	prefixed("npm_token", "npm token", `npm_[A-Za-z0-9]{36}`, "npm_{an:36}", "https://docs.npmjs.com/about-access-tokens", "npm_"),
+	prefixed("pypi_token", "PyPI token", `pypi-[A-Za-z0-9_-]{50,}`, "pypi-AgEIcHlwaS5vcmc{url:150}", "https://pypi.org/help/#apitoken", "pypi-"),
+	prefixed("rubygems_key", "RubyGems key", `rubygems_[a-f0-9]{48}`, "rubygems_{hex:48}", "https://guides.rubygems.org/api-key-scopes/", "rubygems_"),
+	prefixed("dockerhub_token", "Docker Hub token", `dckr_(?:pat|oat)_[A-Za-z0-9_-]{27,32}`, "dckr_pat_{url:27}", betterleaks, "dckr_pat_", "dckr_oat_"),
+	prefixed("jfrog_key", "JFrog Artifactory key", `AKCp[A-Za-z0-9]{68,70}`, "AKCp{an:69}", betterleaks, "AKCp"),
+
+	// --- Payments and commerce ---
+	with(prefixed("stripe_key", "Stripe key", `(?:[spr]k_(?:live|test|prod)_|whsec_)[A-Za-z0-9]{24,}`, "sk_live_{an:99}",
+		"https://docs.stripe.com/keys", "sk_live_", "sk_test_", "rk_live_", "rk_test_", "pk_live_", "pk_test_", "k_prod_", "whsec_"),
+		func(r *Rule) {
+			r.Examples = append(r.Examples, "STRIPE_WEBHOOK_SECRET=<<whsec_{an:32}>>", "STRIPE=<<rk_live_{an:24}>>")
+			r.NonExamples = append(r.NonExamples, "disk_test_{an:24}")
+		}),
+	prefixed("shopify_token", "Shopify token", `shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}`, "shpat_{hex:32}", "https://shopify.dev/docs/apps/build/authentication-authorization", "shpat_", "shpca_", "shppa_", "shpss_"),
+	prefixed("square_token", "Square token", `sq0(?:atp|csp)-[A-Za-z0-9_-]{22,60}`, "sq0atp-{url:22}", betterleaks, "sq0atp-", "sq0csp-"),
+
+	// --- AI services ---
+	prefixed("anthropic_key", "Anthropic key", `sk-ant-[a-z]+[0-9]{2}-[A-Za-z0-9_-]{80,}`, "sk-ant-api03-{url:93}AA", "https://docs.claude.com/en/api/admin-api/apikeys/get-api-key", "sk-ant-"),
+	with(prefixed("openai_key", "OpenAI key", `sk-(?:proj|svcacct|admin|None)-[A-Za-z0-9_-]{40,}|sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}`, "sk-proj-{url:74}T3Blb{an:0}kFJ{url:74}",
+		"https://platform.openai.com/docs/api-reference/authentication", "sk-proj-", "sk-svcacct-", "sk-admin-", "sk-None-", "T3BlbkFJ"),
+		func(r *Rule) {
+			r.NonExamples = append(r.NonExamples, "sk-learn-contrib", "task-proj-{an:50}")
+		}),
+	prefixed("huggingface_token", "Hugging Face token", `(?:hf|api_org)_[A-Za-z0-9]{34,}`, "hf_{al:34}", "https://huggingface.co/docs/hub/security-tokens", "hf_", "api_org_"),
+	prefixed("groq_key", "Groq key", `gsk_[A-Za-z0-9]{52}`, "gsk_{an:52}", betterleaks, "gsk_"),
+	prefixed("xai_key", "xAI key", `xai-[A-Za-z0-9_-]{70,120}`, "xai-{an:80}", betterleaks, "xai-"),
+	prefixed("openrouter_key", "OpenRouter key", `sk-or-v1-[a-f0-9]{64}`, "sk-or-v1-{hex:64}", betterleaks, "sk-or-v1-"),
+	prefixed("perplexity_key", "Perplexity key", `pplx-[A-Za-z0-9]{48}`, "pplx-{an:48}", betterleaks, "pplx-"),
+	prefixed("replicate_token", "Replicate token", `r8_[A-Za-z0-9]{37}`, "r8_{an:37}", betterleaks, "r8_"),
+	prefixed("nvidia_key", "NVIDIA API key", `nvapi-[A-Za-z0-9_-]{60,70}`, "nvapi-{url:64}", betterleaks, "nvapi-"),
+	prefixed("pinecone_key", "Pinecone key", `pcsk_[A-Za-z0-9]{5,6}_[A-Za-z0-9]{63}`, "pcsk_{an:6}_{an:63}", betterleaks, "pcsk_"),
+	prefixed("langsmith_key", "LangSmith key", `lsv2_(?:pt|sk)_[a-fA-F0-9]{32}_[a-fA-F0-9]{10}`, "lsv2_pt_{hex:32}_{hex:10}", betterleaks, "lsv2_pt_", "lsv2_sk_"),
+	prefixed("langfuse_key", "Langfuse secret key", `sk-lf-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}`, "sk-lf-{hex:8}-{hex:4}-{hex:4}-{hex:4}-{hex:12}", betterleaks, "sk-lf-"),
+	prefixed("wandb_key", "Weights & Biases key", `wandb_v1_[A-Za-z0-9_]{77}`, "wandb_v1_{an:77}", betterleaks, "wandb_v1_"),
+
+	// --- Messaging and mail ---
+	prefixed("slack_token", "Slack token", `xox[abceoprsd](?:\.xox[bp])?-[A-Za-z0-9/+%-]{20,}|xapp-[0-9]-[A-Za-z0-9-]{20,}`, "xoxb-{d:12}-{d:13}-{an:24}", "https://docs.slack.dev/authentication/tokens/",
+		"xoxa-", "xoxb-", "xoxc-", "xoxd-", "xoxe-", "xoxe.xox", "xoxo-", "xoxp-", "xoxr-", "xoxs-", "xapp-"),
+	{
+		ID: "slack_webhook", Name: "Slack webhook URL", Keywords: []string{"hooks.slack.com"},
+		Regex: re(`hooks\.slack\.com/(?:services|workflows|triggers)/([A-Za-z0-9+/]{40,})`), Group: 1,
+		Examples: []string{
+			"https://hooks.slack.com/services/<<T{AN:8}/B{AN:10}/{an:24}>>", `curl -d x 'https://hooks.slack.com/services/<<T{AN:8}/B{AN:10}/{an:24}>>'`,
+			"url: https://hooks.slack.com/triggers/<<T{AN:8}/{d:13}/{an:32}>>", `"webhook":"https://hooks.slack.com/services/<<T{AN:8}/B{AN:10}/{an:24}>>"`,
+			"POST https://hooks.slack.com/workflows/<<T{AN:8}/A{AN:10}/{d:18}/{an:24}>> 200",
+		},
+		NonExamples: []string{"https://hooks.slack.com/", "https://hooks.slack.com/services/T000/B000/XXX", "hooks.slack.com/services", "https://hooks.slack.com.example/services/x", "see hooks.slack.com/docs"},
+		Source:      "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/", Verified: checked,
+	},
+	{
+		ID: "discord_webhook", Name: "Discord webhook URL", Keywords: []string{"/webhooks/"},
+		Regex: re(`discord(?:app)?\.com/api(?:/v[0-9]{1,2})?/webhooks/[0-9]{17,20}/([A-Za-z0-9_-]{60,})`), Group: 1,
+		Examples: []string{
+			"https://discord.com/api/webhooks/{d:18}/<<{url:68}>>", "https://discordapp.com/api/webhooks/{d:18}/<<{url:68}>>",
+			"https://ptb.discord.com/api/v10/webhooks/{d:19}/<<{url:68}>>", `"hook": "https://discord.com/api/webhooks/{d:18}/<<{url:68}>>"`,
+			"DISCORD=https://discord.com/api/webhooks/{d:18}/<<{url:68}>>",
+		},
+		NonExamples: []string{"https://discord.com/api/webhooks/", "https://discord.com/api/webhooks/123/abc", "/webhooks/github", "discord.com/webhooks", "https://example.com/webhooks/{d:18}/{url:68}"},
+		Source:      "https://discord.com/developers/docs/resources/webhook", Verified: checked,
+	},
+	{
+		ID: "telegram_token", Name: "Telegram bot token", Keywords: []string{":AA"},
+		Regex: re(`[0-9]{8,10}:AA[A-Za-z0-9_-]{33}`),
+		Examples: []string{
+			"TELEGRAM=<<{d:10}:AA{url:33}>>", `"bot": "<<{d:9}:AA{url:33}>>"`, "using <<{d:10}:AA{url:33}>> now", "bot: <<{d:10}:AA{url:33}>>", "('<<{d:10}:AA{url:33}>>')",
+		},
+		NonExamples: []string{"12:AA", "00:AA:BB:CC:DD:EE", "{d:10}:AAA", "a:AA{url:33}", "{d:3}:AA{url:33}"},
+		Source:      "https://core.telegram.org/bots/api#authorizing-your-bot", Verified: checked,
+	},
+	prefixed("sendgrid_key", "SendGrid key", `SG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{30,}`, "SG.{url:22}.{url:43}", "https://www.twilio.com/docs/sendgrid/ui/account-and-settings/api-keys", "SG."),
+	{
+		ID: "twilio_key", Name: "Twilio API key SID", Keywords: []string{"twilio"}, EndWord: true,
+		Regex: re(`SK[0-9a-f]{32}`),
+		Examples: []string{
+			"TWILIO_API_KEY=<<SK{hex:32}>>", "twilio key <<SK{hex:32}>>", `"twilio": "<<SK{hex:32}>>"`, "twilio: { sid: '<<SK{hex:32}>>' }", "https://api.twilio.com/Keys/<<SK{hex:32}>>.json",
+		},
+		NonExamples: []string{"twilio SK", "twilio SKU-1234", "SK{hex:32}", "twilio SK{hex:40}", "twilio DESK{hex:32}"},
+		Source:      "https://www.twilio.com/docs/iam/api-keys", Verified: checked,
+	},
+	prefixed("brevo_key", "Brevo key", `xkeysib-[a-f0-9]{64}-[A-Za-z0-9]{16}`, "xkeysib-{hex:64}-{an:16}", betterleaks, "xkeysib-"),
+	prefixed("resend_key", "Resend key", `re_[1-9A-HJ-NP-Za-km-z]{8}_[1-9A-HJ-NP-Za-km-z]{24}`, "re_{b58:8}_{b58:24}", betterleaks, "re_"),
+
+	// --- Infrastructure and developer tools ---
+	prefixed("vault_token", "HashiCorp Vault token", `hv[sbr]\.[A-Za-z0-9_-]{24,300}`, "hvs.{url:95}", "https://developer.hashicorp.com/vault/docs/concepts/tokens", "hvs.", "hvb.", "hvr."),
+	{
+		ID: "terraform_token", Name: "HCP Terraform token", Keywords: []string{".atlasv1."},
+		Regex: re(`[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_=-]{60,70}`),
+		Examples: []string{
+			`token = "<<{an:14}.atlasv1.{an:67}>>"`, "TFE=<<{an:14}.atlasv1.{an:67}>>", "using <<{an:14}.atlasv1.{an:60}>>", `"t":"<<{an:14}.atlasv1.{an:67}>>"`, "x: <<{an:14}.atlasv1.{an:67}>>",
+		},
+		NonExamples: []string{".atlasv1.", "a.atlasv1.b", "{an:14}.atlasv1.short", "atlasv1", "{an:14}.atlasv2.{an:67}"},
+		Source:      betterleaks, Verified: checked,
+	},
+	prefixed("pulumi_token", "Pulumi token", `pul-[a-f0-9]{40}`, "pul-{hex:40}", betterleaks, "pul-"),
+	prefixed("doppler_token", "Doppler token", `dp\.(?:pt|st|ct|sa|scim|audit)(?:\.[a-z0-9_-]{2,35})?\.[A-Za-z0-9]{40,44}`, "dp.pt.{an:43}", "https://docs.doppler.com/reference/auth-token-formats", "dp.pt.", "dp.st.", "dp.ct.", "dp.sa.", "dp.scim.", "dp.audit."),
+	prefixed("onepassword_token", "1Password service account token", `ops_eyJ[A-Za-z0-9+/_-]{100,}={0,3}`, "ops_eyJ{an:300}", "https://developer.1password.com/docs/service-accounts/", "ops_eyJ"),
+	prefixed("age_secret_key", "age secret key", `AGE-SECRET-KEY-(?:PQ-)?1[A-Z0-9]{58,}`, "AGE-SECRET-KEY-1{AN:58}", "https://age-encryption.org/v1", "AGE-SECRET-KEY-"),
+	prefixed("tailscale_key", "Tailscale key", `tskey-(?:[a-z]+-)?k?[A-Za-z0-9]{8,24}-[A-Za-z0-9]{20,40}`, "tskey-auth-k{an:9}CNTRL-{an:32}", "https://tailscale.com/kb/1085/auth-keys", "tskey-"),
+	prefixed("grafana_token", "Grafana token", `glsa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}|glc_[A-Za-z0-9+/]{40,}={0,2}`, "glsa_{an:32}_{hex:8}", "https://grafana.com/docs/grafana/latest/administration/service-accounts/", "glsa_", "glc_"),
+	prefixed("sentry_token", "Sentry token", `sntry[su]_[A-Za-z0-9+/=_]{40,}`, "sntryu_{hex:64}", "https://docs.sentry.io/account/auth-tokens/", "sntrys_", "sntryu_"),
+	prefixed("newrelic_key", "New Relic key", `NRAK-[A-Z0-9]{27}|NRII-[A-Za-z0-9_-]{32}`, "NRAK-{AN:27}", "https://docs.newrelic.com/docs/apis/intro-apis/new-relic-api-keys/", "NRAK-", "NRII-"),
+	prefixed("dynatrace_token", "Dynatrace token", `dt0[a-z][0-9]{2}\.[A-Z0-9a-z]{24}\.[A-Z0-9a-z]{64}`, "dt0c01.{AN:24}.{AN:64}", "https://docs.dynatrace.com/docs/manage/identity-access-management/access-tokens-and-oauth-clients/access-tokens", "dt0c01.", "dt0s"),
+	prefixed("posthog_key", "PostHog personal key", `phx_[A-Za-z0-9_-]{41,49}`, "phx_{an:43}", betterleaks, "phx_"),
+	prefixed("circleci_token", "CircleCI token", `CCI(?:PAT|PRJ)_[A-Za-z0-9]{22}_[a-f0-9]{40}`, "CCIPAT_{an:22}_{hex:40}", betterleaks, "CCIPAT_", "CCIPRJ_"),
+	prefixed("buildkite_token", "Buildkite token", `bk(?:ua|aa|aj|ar|ct|pt|pat|ps)_[A-Za-z0-9_-]{40,}`, "bkua_{hex:40}", betterleaks, "bkua_", "bkaa_", "bkaj_", "bkar_", "bkct_", "bkpt_", "bkpat_", "bkps_"),
+	prefixed("sonar_token", "SonarQube token", `sq[uap]_[a-f0-9]{40}`, "squ_{hex:40}", "https://docs.sonarsource.com/sonarqube-server/latest/user-guide/managing-tokens/", "squ_", "sqp_", "sqa_"),
+	prefixed("postman_key", "Postman key", `PMAK-[a-f0-9]{24}-[a-f0-9]{34}`, "PMAK-{hex:24}-{hex:34}", betterleaks, "PMAK-"),
+	prefixed("sourcegraph_token", "Sourcegraph token", `sgp_(?:(?:[a-fA-F0-9]{16}|local)_)?[a-fA-F0-9]{40}`, "sgp_{hex:16}_{hex:40}", betterleaks, "sgp_"),
+	prefixed("docker_swarm_token", "Docker Swarm token", `SWM(?:TKN|KEY)-1-[A-Za-z0-9+/-]{40,}`, "SWMTKN-1-{lan:50}-{lan:25}", betterleaks, "SWMTKN-1-", "SWMKEY-1-"),
+
+	// --- Work tools ---
+	prefixed("notion_token", "Notion token", `ntn_[0-9]{11}[A-Za-z0-9]{35}`, "ntn_{d:11}{an:35}", betterleaks, "ntn_"),
+	prefixed("linear_key", "Linear key", `lin_(?:api|oauth)_[A-Za-z0-9]{40,}`, "lin_api_{an:40}", betterleaks, "lin_api_", "lin_oauth_"),
+	prefixed("figma_token", "Figma token", `figd_[A-Za-z0-9_-]{38,}`, "figd_{url:40}", betterleaks, "figd_"),
+	prefixed("atlassian_token", "Atlassian token", `ATAT[A-Za-z0-9_=-]{100,}`, "ATATT3xFfGF0{url:170}", "https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/", "ATAT"),
+	with(prefixed("airtable_token", "Airtable token", `pat[A-Za-z0-9]{14}\.[a-f0-9]{64}`, "pat{an:14}.{hex:64}", "https://airtable.com/developers/web/guides/personal-access-tokens", "pat"), func(r *Rule) {}),
+
+	// --- Generic formats ---
+	{
+		ID: "jwt", Name: "JSON Web Token", Keywords: []string{"eyJ"},
+		Regex: re(`eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*`),
+		Examples: []string{
+			"<<eyJ{url:33}.eyJ{url:60}.{url:43}>>", "token=<<eyJ{url:33}.eyJ{url:60}.{url:342}>>", "Bearer <<eyJ{url:33}.eyJ{url:60}.{url:43}>>",
+			`"id_token":"<<eyJ{url:33}.eyJ{url:60}.{url:43}>>"`, "?jwt=<<eyJ{url:33}.eyJ{url:60}.{url:43}>>&x=1",
+		},
+		NonExamples: []string{"eyJ", "eyJhbGciOiJ", "eyJ.eyJ.x", "eyJ{an:20}", "eyJ{an:20}.abc.def"},
+		Source:      "https://www.rfc-editor.org/rfc/rfc7519", Verified: checked,
+	},
+	{
+		ID: "encoded_private_key", Name: "Base64-encoded private key", Keywords: []string{"LS0tLS1CRUdJTi"}, Find: FindEncodedPrivateKey,
+		Examples: []string{
+			"  tls.key: <<LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQo{an:400}>>", "key=<<LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCk{an:400}>>",
+			`"k":"<<LS0tLS1CRUdJTiBPUEVOU1NIIFBSSVZBVEUgS0VZLS0tLS0K{an:400}>>"`, "<<LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0t{an:200}==>>",
+			"client-key-data: <<LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCk{an:40}>>",
+		},
+		NonExamples: []string{
+			"  tls.crt: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk{an:400}", "LS0tLS1CRUdJTi", "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0K{an:40}", "LS0tCg==", "LS0tLS1CRUdJTiBD",
+		},
+		Source: "https://kubernetes.io/docs/concepts/configuration/secret/", Verified: checked,
+	},
+	{
+		ID: "docker_auth", Name: "Docker registry login", Keywords: []string{`"auth`}, Find: findDockerAuth, MidWord: true, Context: true,
+		Examples: []string{
+			`"auth": "<<am86aHVudGVyMnB3OTk=>>"`, `{"auths":{"r.io":{"auth":"<<am86aHVudGVyMnB3OTk=>>"}}}`, `	"auth": "<<dTpw{b64:20}>>"`, `{\"auth\":\"<<dTpw{b64:20}>>\"}`, `"auth" : "<<dTpw{b64:40}>>",`,
+		},
+		NonExamples: []string{`"auth": "bearer"`, `"auth": "enabled1"`, `"auth": true`, `"auth": "{hex:7}"`, `"authority": "am86aHVudGVyMnB3OTk="`},
+		Source:      "https://docs.docker.com/reference/cli/docker/login/", Verified: checked,
+	},
+	prefixed("encoded_docker_config", "Base64-encoded Docker config", `eyJhdXRocyI6[A-Za-z0-9+/=]{16,}`, "eyJhdXRocyI6{an:80}", "https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/", "eyJhdXRocyI6"),
+	{
+		ID: "db_url_password", Name: "Password in a URL", Keywords: []string{"://"}, Find: findURLPassword, MidWord: true,
+		Examples: []string{
+			"DATABASE_URL=postgres://app:<<{an:24}>>@db:5432/x", "redis://:<<{an:24}>>@cache:6379/0", "postgres://app:<<pa/{an:12}>>@db:5432/x",
+			"postgres://app:<<Xy@{an:12}>>@db:5432/x", `url = "mongodb+srv://u:<<{an:10}>>@c.example.net/?retryWrites=true"`, "https://user:<<{an:10}>>@example.com/a@b", "amqp://u:<<p?{an:9}#1>>@mq", "git clone https://<<{hex:39}7>>@github.com/o/r",
+		},
+		NonExamples: []string{
+			"http://localhost:4873/@types/node", "https://example.com/a:b@c", "http://127.0.0.1:8080", "postgres://app:${DB_PASS}@db/x", "ssh://git@github.com:22/x",
+			"http://[::1]:80/@x", "docker://alpine:3.20@sha256:{hex:64}", "https://user:<password>@host/", "https://medium.com/@user",
+		},
+		Source: "https://www.rfc-editor.org/rfc/rfc3986#section-3.2.1", Verified: checked,
+	},
+	{
+		ID: "auth_header", Name: "Authorization header", Context: true, Keywords: []string{"authorization", "bearer"},
+		Find: findAuthorization, SpaceSep: true, MidWord: true,
+		Examples: []string{
+			"Authorization: Bearer <<{an:39}7>>", "> authorization: Basic <<{an:23}7>>", `"Authorization": "token <<{an:39}7>>"`,
+			"Proxy-Authorization: Basic <<{an:23}7==>>", "sending Bearer <<{an:39}7>>", "Authorization: <<{an:39}7>>",
+			"> Authorization: Basic <<dXNlcjpwYXNz>>", "map[Authorization:[Basic <<{an:23}7>>]]", "Authorization: Bearer <<{al:35}A>>",
+		},
+		NonExamples: []string{
+			"Authorization: Bearer <token>", "Authorization: Bearer $TOKEN", "Authorization required", "bearer authentication", "authorization: token expired", "authorization token missing", "authorization: authenticated", "- Bearer https://tools.ietf.org/html/rfc6750",
+		},
+		Source: "https://www.rfc-editor.org/rfc/rfc9110#name-authorization", Verified: checked,
+	},
+	{
+		ID: "cookie_header", Name: "Cookie header", Context: true, Keywords: []string{"cookie"},
+		Regex: re(`(?i)cookie(?:["']?:|["']\s*=>)\s*["']?([^\s=;,"'(){}]+=[^\r\n"']{8,})`), Group: 1,
+		Examples: []string{
+			"Cookie: <<sid={an:32}; theme=dark>>", "< set-cookie: <<session={an:32}; Path=/; HttpOnly>>", "curl -H 'Cookie: <<a={an:20}>>'", "Set-Cookie: <<id={an:20}>>", "> Cookie: <<_gitlab_session={hex:32}>>",
+			"  cookie: '<<sid={an:20}; theme=dark>>',", `"cookie": "<<sid={an:20}>>"`,
+		},
+		NonExamples: []string{"Cookie: none", "cookie: true", "Set-Cookie:", "the cookie: a story", "cookie: a=b"},
+		Source:      "https://www.rfc-editor.org/rfc/rfc6265", Verified: checked,
+	},
+	{
+		ID: "curl_user", Name: "curl -u password", Context: true, Keywords: []string{"curl"},
+		Regex: re(`curl\s(?:[^|]*?\s)?(?:-[a-zA-Z]{0,6}u\s*|--user[ =]\s*)["']?[^\s:"'$]+:([^\s"'$]{4,})`), Group: 1, SpaceSep: true,
+		Examples: []string{
+			"curl -u admin:<<{an:12}>> https://x", "+ curl --user 'admin:<<{an:12}>>' https://x", "curl -s -uadmin:<<{an:12}>> x", `curl -u "a:<<{an:12}>>" x`, "curl --user=a:<<{an:9}>> x", "curl -su admin:<<{an:9}>> https://x",
+		},
+		NonExamples: []string{"curl -u admin https://x", "curl -u admin:$PASS https://x", "curl https://x", "-u admin:{an:12}", "curl -u $USER:$PASS x"},
+		Source:      "https://curl.se/docs/manpage.html#-u", Verified: checked,
+	},
+	{
+		ID: NamedSecretID, Name: "Value labelled as a password, secret, token or key", Context: true,
+		Keywords: []string{"pass", "pwd", "secret", "token", "key", "credential", "x-amz-signature", "cookie", "authorization"}, Find: findNamed, MidWord: true,
+		Examples: []string{
+			"DB_PASSWORD=<<{an:20}>>", "      POSTGRES_PASSWORD: <<{an:19}7>>", `  password: <<{an:31}7>>`, `"api_key": "<<{an:31}7>>"`, `REDIS_PASSWORD="<<{an:3}7 {an:9}>>"`,
+			`"Env": ["POSTGRES_PASSWORD=<<{an:12}>>", "PATH=/bin"]`, "mysqldump --password=<<{an:11}7>> db", "tool --api-token <<{an:19}7>> run", "Server=x;Password=<<{an:11}7>>;Database=y",
+			"https://x.test/cb?access_token=<<{an:19}7>>&state=1", `{\"client_secret\":\"<<{an:19}7>>\"}`, "SECRET_KEY_BASE_TOKEN=<<{hex:64}>>", "PrivateKey = <<{an:42}7=>>", "x-api-key: <<{an:19}7>>",
+			"MYSQL_ROOT_PASSWORD: <<kJ8(vT2{an:3}>>", "spring.datasource.password=<<kJ8|vT2{an:3}>>", "password: <<kJ8;vT2{an:3}>>", "password: <<kJ8vT2'{an:3}>>", "password: <<kJ8<vT>2{an:3}>>", "password: [<<kJ8vT2{an:3}>>", `"password": "<<<kJ8vT2{an:3}>>"`,
+			"api_token: <<kJ8!vT2$q?9zLm{an:3}>>", "machine h.example.com login jo password <<{an:10}>>", "password=<<{an:9}7>>; path=/",
+			"DB_PASS=<<{an:14}>>", "Server=db;Uid=sa;Pwd=<<{an:13}7>>;", "APP_SECRETS=<<{an:20}>>", "JWT_SECRET_VALUE=<<{an:20}>>", "API_KEY_V2=<<{an:20}>>",
+			"password: <<correcthorsebattery>>", `{"password":"<<S3cr3t P@ss w0rd>>"}`, "spring.datasource.password=<<Abc$def{d:2}>>", "password: <<48{d:4}>>", "  password: <<aHVudGVy>>",
+			"DB_PASSWORD=<<(aB3{an:6})>>", "DB_PASSWORD=<</aB3/{an:5}>>", "DB_PASSWORD=<<correct horse battery staple>>", "password=<<abcDEF12&ghi{an:5}>>", "<password><<{an:11}7>></password>",
+			`["--password","<<{an:11}7>>"]`, `{"name":"DB_PASSWORD","value":"<<{an:14}>>"}`, "map[X-Api-Key:[<<{an:19}7>>]]", "DB_PASSWORD=<<{an:14}>> ./run.sh now",
+		},
+		NonExamples: []string{
+			"password = password", "token = getToken()", "token: Token", "PASSWORD=$PASSWORD", "PASSWORD=${DB_PASSWORD:-}", "PASSWORD=", "password: <your password>", `password: "********"`,
+			"PWD=/home/user/project", "OLDPWD=/home/user/project", "DB_PASSWORD_FILE=/run/secrets/db", "DB_PASSWORD=/run/secrets/db", `"token": "string"`, "max_tokens: 4096", "next_token: {an:30}7",
+			"secret = os.environ['SECRET']", `"password": "Enter your password"`, "SyntaxError: unexpected token: foo1234567", "std::token::value1234", "if (password == hunter2x) {", "token: response.data.token",
+			"class TokenFactory: SomeFactoryClass", "api_key: str", "key: value12345", "private_key: Ed25519PrivateKey", "this.secret=this.key=K1234", "TIOC_TOKEN = 0x3f879678", "existingSecret: my-db-creds-v2", "secret: my-app-tls-2024", "invalid credentials: user42@example.com",
+			`{"name":"LOG_LEVEL","value":"debug123456"}`, "cat password | base64", "compass: north123456", "[sudo] password for jo:", "MAX_TOKENS=4096",
+			`"ARN": "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/db-AbCd1f"`, "password: string | null;", "password: Optional[str]", "password: String(255),", "password: getPassword(),", "this.password=null;let z", "password=self.password)",
+			"password: { type: String }", "password: z.string().min(8)", "password=args.password2,",
+			"--- PASS: TestVet/0 (0.13s)", "    --- PASS: TestAddr/ipv4-in-ipv6 (0.00s)", "this._password=s._password;break", "this.token=null;let z=1", "f.pass = &emptyPass", `token = "X-Fake-Connection-Token"`, "groupname:password:GID:user_list", `errorKey: "TokenResponseFactory"`,
+		},
+		Source: "docs/specs/002-pattern-library.md", Verified: checked,
+	},
 }

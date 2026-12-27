@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -16,16 +17,52 @@ func writeTempConfig(t *testing.T, content string) string {
 	return path
 }
 
+var builtins = []string{"jwt", "aws_access_key", "stripe_key"}
+
 func TestLoadDefault(t *testing.T) {
-	cfg, err := Load("")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("MASK_PIPE_CONFIG", "")
+	cfg, err := Load("", builtins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Display.ShowTail != 4 {
-		t.Errorf("ShowTail = %d, want 4", cfg.Display.ShowTail)
+	if cfg.Display.ShowTail != 0 || cfg.Display.MaskChar != "" || cfg.Path != "" {
+		t.Errorf("unexpected defaults: %+v", cfg)
 	}
-	if cfg.Display.MaskChar != "*" {
-		t.Errorf("MaskChar = %q, want *", cfg.Display.MaskChar)
+}
+
+func TestUnknownSettingsAreReported(t *testing.T) {
+	path := writeTempConfig(t, `
+[builtin]
+jwts = false
+jwt = false
+
+[displays]
+color = false
+
+[[custom]]
+name = "x"
+pattern = 'x'
+showtail = 1
+`)
+	cfg, err := Load(path, builtins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"jwts"`, `"custom.showtail"`, `"displays"`} {
+		if n := strings.Count(strings.Join(cfg.Warnings, "\n"), want); n != 1 {
+			t.Errorf("%d warnings about %s in %q", n, want, cfg.Warnings)
+		}
+	}
+	if strings.Contains(strings.Join(cfg.Warnings, "\n"), `"jwt"`) {
+		t.Errorf("valid setting reported: %q", cfg.Warnings)
+	}
+}
+
+func TestNegativeShowTailFails(t *testing.T) {
+	if _, err := Load(writeTempConfig(t, "[display]\nshow_tail = -1\n"), builtins); err == nil {
+		t.Fatal("expected error for negative show_tail")
 	}
 }
 
@@ -35,7 +72,7 @@ func TestLoadBuiltinToggle(t *testing.T) {
 jwt = false
 aws_access_key = true
 `)
-	cfg, err := Load(path)
+	cfg, err := Load(path, builtins)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +93,7 @@ func TestLoadDisplayOverrides(t *testing.T) {
 mask_char = "#"
 show_tail = 2
 `)
-	cfg, err := Load(path)
+	cfg, err := Load(path, builtins)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,19 +117,22 @@ name = "webhook"
 pattern = 'https://hooks\.example\.com/[a-z]+'
 replacement = "[REDACTED URL]"
 `)
-	cfg, err := Load(path)
+	cfg, err := Load(path, builtins)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(cfg.Custom) != 2 {
 		t.Fatalf("Custom count = %d, want 2", len(cfg.Custom))
 	}
-	compiled := cfg.CustomPatterns()
+	compiled := cfg.CustomRules()
 	if len(compiled) != 2 {
 		t.Fatalf("Compiled count = %d, want 2", len(compiled))
 	}
-	if compiled[0].ShowTail != 0 {
-		t.Errorf("first custom ShowTail = %d, want 0", compiled[0].ShowTail)
+	if compiled[0].ShowTail == nil || *compiled[0].ShowTail != 0 {
+		t.Errorf("first custom ShowTail = %v, want 0", compiled[0].ShowTail)
+	}
+	if compiled[1].ShowTail != nil {
+		t.Errorf("second custom ShowTail = %v, want unset", compiled[1].ShowTail)
 	}
 	if compiled[1].Replacement != "[REDACTED URL]" {
 		t.Errorf("second custom Replacement = %q", compiled[1].Replacement)
@@ -105,7 +145,7 @@ func TestLoadAllowlist(t *testing.T) {
 name = "test-key"
 pattern = 'AKIAIOSFODNN7EXAMPLE'
 `)
-	cfg, err := Load(path)
+	cfg, err := Load(path, builtins)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +164,7 @@ func TestInvalidRegexFails(t *testing.T) {
 name = "bad"
 pattern = '[invalid'
 `)
-	_, err := Load(path)
+	_, err := Load(path, builtins)
 	if err == nil {
 		t.Fatal("expected error for invalid regex")
 	}
@@ -140,7 +180,7 @@ pattern = 'a'
 name = "dup"
 pattern = 'b'
 `)
-	_, err := Load(path)
+	_, err := Load(path, builtins)
 	if err == nil {
 		t.Fatal("expected error for duplicate name")
 	}
@@ -151,14 +191,14 @@ func TestInvalidMaskCharFails(t *testing.T) {
 [display]
 mask_char = "**"
 `)
-	_, err := Load(path)
+	_, err := Load(path, builtins)
 	if err == nil {
 		t.Fatal("expected error for multi-char mask_char")
 	}
 }
 
 func TestExplicitConfigNotFound(t *testing.T) {
-	_, err := Load("/nonexistent/path/config.toml")
+	_, err := Load("/nonexistent/path/config.toml", nil)
 	if err == nil {
 		t.Fatal("expected error for nonexistent explicit config")
 	}
