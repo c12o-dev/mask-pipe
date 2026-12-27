@@ -10,6 +10,9 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 
 ### Fixed
 
+- When the first line of a private key stood on the same line as its BEGIN
+  marker, the key was cut there, and 8 other lines followed, the rest of the key
+  was printed.
 - After a private key that was cut short, a line with a single word, such as
   `Success` or `README`, or a ruler such as `=====`, disappeared. It now leaves
   a label, because it cannot be told apart from the last line of the key. For

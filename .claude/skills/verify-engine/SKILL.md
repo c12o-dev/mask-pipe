@@ -12,21 +12,25 @@ A bug here shows someone's secret, and example-based tests miss most of them.
 
 | Changed | Run |
 |---|---|
-| `privatekey.go` | exhaustive check, cut check, fuzz, mutants |
+| `privatekey.go` | all states, exhaustive check, cut check, fuzz, mutants |
 | `stream.go`, `detect.go`, `ansi.go`, `keywords.go` | fuzz, mutants |
 | `patterns/context.go`, `patterns/builtins.go` | rule tests, false positives, mutants |
 
 ## Run
 
-    go test ./internal/engine -run 'AllSequences|CutAnywhere' -v    # 5 s
+    go test ./internal/engine -run 'AllStates|AllSequences|CutAnywhere' -v    # 5 s
     go test ./internal/engine                                      # all, 15 s
-    go run ./internal/mutants                                      # 40 s
+    go run ./internal/mutants                                      # 1 to 2 min
     for t in FuzzOutputDoesNotDependOnChunks FuzzEverythingElseIsPreserved FuzzTokenIsNeverShown FuzzKeywordSetMatchesNaiveSearch; do
       go test ./internal/engine -run '^$' -fuzz "^$t\$" -fuzztime 60s -fuzzminimizetime 5x
     done
 
 ## Read a failure
 
+- **AllStates** prints the shortest path of line kinds, such as `begin with body
+  -> 8 x log line -> body`, and what was shown. `keySpec` in the test is spec 005
+  in code: change it only when the spec says something else. "Stream has 13
+  fields" means that a new field may have to be part of the state.
 - **AllSequences** prints the shortest path of line kinds and the output. Decide
   first whether the output breaks a guarantee as the spec words it. If so, the
   engine is wrong. If the spec allows it, `accepts` in the test is wrong.
@@ -41,11 +45,11 @@ itself is wrong, that is a spec change for the owner.
 
 ## What this does not cover
 
-Sequences longer than five lines, line kinds not in the list, and inputs that the
-fuzzer did not reach. When you find a leak outside these, add the line kind or
+Line kinds not in the lists, pauses between them, and inputs that the fuzzer did
+not reach. When you find a leak outside these, add the line kind or
 layout, so that the next one of its kind is inside.
 
 ## Covered code
 
 `internal/engine/*.go`, `patterns/context.go`. Last confirmed to match spec 005
-at version 0.2.0. Move this forward only after reading the spec against the code.
+on 2026-12-27, after version 0.2.0. Move this forward only after reading the spec against the code.
