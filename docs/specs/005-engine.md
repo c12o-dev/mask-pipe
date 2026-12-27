@@ -1,7 +1,7 @@
 # 005 — Redaction Engine
 
 - **Status:** draft
-- **Last updated:** 2026-12-26
+- **Last updated:** 2026-12-27
 
 ## Summary
 
@@ -30,8 +30,8 @@ below are therefore written so that a machine can try to break them.
 | G6 | If a limit is reached, the engine MUST redact more, not less. | `TestOverlongLines` |
 
 `TestPrivateKeyAllSequences` is exhaustive within its bound: it runs the real
-engine on every sequence of up to five lines drawn from fourteen kinds of line
-(579,194 sequences). The fuzz tests sample; a pass is evidence, not proof.
+engine on every sequence of up to five lines drawn from fifteen kinds of line
+(813,615 sequences). The fuzz tests sample; a pass is evidence, not proof.
 `go run ./internal/mutants` shows that these tests can fail: it breaks the code
 in 33 ways and requires a test to notice each one.
 
@@ -49,10 +49,16 @@ in 33 ways and requires a test to notice each one.
 - A marker opens a key. An END marker, a marker of another kind of block, 8
   ordinary lines without any key material, or 200 after some, close it.
 - While a key is open, a line that holds nothing but the next piece of the key
-  vanishes. Anything else that may be key material is replaced with a label:
+  vanishes if it looks like nothing else: it has capitals, small letters and
+  digits in at least 16 characters, or fewer with base64 padding. A single word
+  such as `Success` after a key that was cut could be its last line, so it is
+  replaced with a label. So is anything else that may be key material:
   runs of 40 or more base64 characters, and runs in the place where the
   previous line had its material.
+- Header lines such as `Proc-Type:` between the marker and the key vanish.
 - Ordinary lines in between are shown.
+- Limit: a name of 16 or more characters with capitals, small letters and digits
+  can vanish if it is alone on the first line after a key that was cut.
 
 ### Overlaps
 

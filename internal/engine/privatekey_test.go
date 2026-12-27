@@ -112,6 +112,7 @@ func TestPrivateKeyAllSequences(t *testing.T) {
 		begin, end  bool
 		long, short bool // key material
 		hidden      string
+		word        bool // an ordinary word that could also end a key
 	}
 	body, long, short := b64(rng, 64), b64(rng, 64), b64(rng, 9)+"="
 	kinds := []kind{
@@ -129,6 +130,7 @@ func TestPrivateKeyAllSequences(t *testing.T) {
 		{name: "log line", text: "10:32 GET /health 200 (3 ms)", shown: "10:32 GET /health 200 (3 ms)"},
 		{name: "token", text: "t: " + token + " (new)", shown: "t: [REDACTED:github_token] (new)"},
 		{name: "blank"},
+		{name: "word", text: "Success", shown: "Success", word: true, hidden: label},
 	}
 
 	// accepts tries to explain out as the output of seq.
@@ -141,6 +143,8 @@ func TestPrivateKeyAllSequences(t *testing.T) {
 		var allowed []string
 		vanish := false
 		switch {
+		case open && k.word:
+			allowed = []string{k.hidden, k.shown}
 		case open && (k.long || k.short || k.name == "end"):
 			allowed, vanish = []string{k.hidden}, k.name != "JSON log"
 			if k.short && finished { // the key had its last line already
@@ -157,6 +161,8 @@ func TestPrivateKeyAllSequences(t *testing.T) {
 		case k.long:
 			finished = false
 		case k.short:
+			finished = true
+		case k.word && open: // it may pass for the last line of the key
 			finished = true
 		}
 		if vanish && accepts(seq[1:], out, open, finished) {
@@ -328,5 +334,61 @@ func TestHashesAfterMentionOfMarkerStayVisible(t *testing.T) {
 	got := redact(t, New(defaults()), "error: expected -----BEGIN PRIVATE KEY----- in tls.key"+log)
 	if want := "error: expected [REDACTED:pem_private_key] in tls.key" + log; got != want {
 		t.Errorf("got\n%s", got)
+	}
+}
+
+// After a key that was cut short, the first line of other output can look like
+// the last line of the key. It may be hidden, but not without a trace.
+func TestLineAfterCutKeyDoesNotVanish(t *testing.T) {
+	rng := newRand()
+	e := New(defaults())
+	for _, prefix := range []string{"", "    ", "db | "} {
+		key := prefix + "-----BEGIN PRIVATE KEY-----\n" + prefix + b64(rng, 64) + "\n" + prefix + b64(rng, 64) + "\n"
+		for _, line := range []string{
+			"Success", "README", "done", "OK", "Python3", "src/main", "4096", "PASSWORD=",
+			"usr/local/share/verylongdirectoryname/another", strings.Repeat("=", 64), strings.Repeat("/", 20),
+		} {
+			before := strings.Count(redact(t, e, key), "\n")
+			got := redact(t, e, key+prefix+line+"\n10:32 GET / 200 (3 ms)\n")
+			if strings.Count(got, "\n") != before+2 || !strings.HasSuffix(got, "\n10:32 GET / 200 (3 ms)\n") {
+				t.Errorf("%q after a cut key with prefix %q leaves no trace:\n%s", line, prefix, got)
+			}
+		}
+	}
+	// Encoded keys remember the column of their first line.
+	pem := base64.StdEncoding.EncodeToString([]byte("-----BEGIN RSA PRIVATE KEY-----\n" + b64(rng, 800)))
+	got := redact(t, e, "db | "+pem[:76]+"\ndb | "+pem[76:152]+"\ndb | Success\n")
+	if !strings.HasSuffix(got, "\n"+label+"\n") {
+		t.Errorf("word after an encoded key:\n%s", got)
+	}
+}
+
+// Nothing vanishes before a line has looked like a key, not even padding.
+func TestPaddingAfterMentionDoesNotVanish(t *testing.T) {
+	got := redact(t, New(defaults()), "missing -----BEGIN PRIVATE KEY-----\nusr/local/share/verylongdirectoryname/another\nYWJjZA==\n")
+	if want := "missing " + strings.Repeat(label+"\n", 3); got != want {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+// Only the headers between the marker and the key belong to it.
+func TestHeadersAfterCutKeyAreShown(t *testing.T) {
+	const log = "HTTP/1.1 200 OK\nx-request-id: abc\nVersion: 1.2.3\nComment: hi\n"
+	got := redact(t, New(defaults()), "-----BEGIN PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n"+b64(newRand(), 64)+"\n"+log)
+	if want := label + "\n" + log; got != want {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+// A blank inside a key line must not make the piece in front of it visible.
+func TestPrivateKeyLineWithBlankInside(t *testing.T) {
+	rng := newRand()
+	key := "-----BEGIN PRIVATE KEY-----\n" + b64(rng, 64) + "\n" + b64(rng, 64) + "\n"
+	const piece = "ABCDEabcde1"
+	for _, rest := range []string{"ABCDabcdABCDabcdABCD", b64(rng, 40)} {
+		line := piece + " " + rest + "\n"
+		if got := leaks(redact(t, New(defaults()), key+line), piece, 5); got != "" {
+			t.Errorf("shows %q in front of %q", got, rest)
+		}
 	}
 }
