@@ -17,6 +17,10 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 - The signature in Azure shared access signature (SAS) links and tokens is
   hidden, as in `https://….blob.core.windows.net/…&sig=…`. Whoever has such a
   link can use it until it expires. The new pattern is `azure_sas`.
+- Values that an XML or HTML tag names in another attribute are hidden, as in
+  `<add key="Password" value="…"/>`, `<property name="password">…</property>`
+  and `<input type="password" value="…">`. Many configuration files of .NET and
+  Java look like this. The new pattern is `xml_secret`.
 
 ### Fixed
 
