@@ -14,6 +14,9 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
   `ALTER USER app PASSWORD '…'`, `IDENTIFIED BY '…'` and `SET PASSWORD FOR`.
   Database logs, migrations and `set -x` print such statements. The new pattern
   is `sql_password`.
+- The signature in Azure shared access signature (SAS) links and tokens is
+  hidden, as in `https://….blob.core.windows.net/…&sig=…`. Whoever has such a
+  link can use it until it expires. The new pattern is `azure_sas`.
 
 ### Fixed
 

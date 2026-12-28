@@ -695,6 +695,43 @@ func findDockerAuth(line []byte, emit func(int, int)) {
 }
 
 const (
+	sasLabel = `(?i)sig(?:\\?=|%(?:25)?3d|\\u003d)`
+	// The escapes stand for + and /, as URLs and JSON write them.
+	sasChar = `[a-z0-9+/_-]|%(?:25)?2[bf]|\\u002[bf]|\\/`
+)
+
+var (
+	// sas takes the whole run of characters, so that a longer signature of
+	// another kind is told apart.
+	sas      = regexp.MustCompile(sasLabel + `((?:` + sasChar + `)+)(?:=|%(?:25)?3d|\\u003d)*`)
+	sasChars = regexp.MustCompile(`(?i)` + sasChar)
+	// sasOpen also passes over the start of a colour code written out as \e[0m.
+	sasOpen  = regexp.MustCompile(sasLabel + `([a-z0-9+/_%=\\\[-]*)$`)
+	hasUpper = regexp.MustCompile(`[A-Z]`)
+	hasLower = regexp.MustCompile(`[a-z]`)
+)
+
+// findSAS finds the signature in an Azure shared access signature: 32 bytes in
+// base64, so 43 characters. Logic Apps leaves out the "=" at the end.
+func findSAS(line []byte, emit func(int, int)) {
+	for _, m := range sas.FindAllSubmatchIndex(line, -1) {
+		v := line[m[2]:m[3]]
+		// A path or a ruler of that length has no mixed case.
+		if len(sasChars.FindAllIndex(v, -1)) == 43 && hasUpper.Match(v) && hasLower.Match(v) {
+			emit(m[2], m[1])
+		}
+	}
+}
+
+// holdSAS returns where a signature begins that may still be growing.
+func holdSAS(line []byte) int {
+	if m := sasOpen.FindSubmatchIndex(line); m != nil {
+		return m[2]
+	}
+	return len(line)
+}
+
+const (
 	// JSON logs write a line break as \n.
 	sqlStart = `(?:\b|\\[nrt])`
 	sqlSpace = `(?:\s|\\[nrt])+`
