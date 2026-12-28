@@ -260,3 +260,22 @@ func TestRunReportsLostOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestFlagsBehindASubcommand(t *testing.T) {
+	cfg := writeConfig(t, "[builtin]\ngithub_tokens = false\n")
+	if out, _, code := call(t, "", "doctor", "--config", cfg); code != exitError || !strings.Contains(out, "github_tokens") {
+		t.Errorf("doctor --config: code %d, %q", code, out)
+	}
+	cfg = writeConfig(t, "[[custom]]\nname = \"emp\"\npattern = 'emp-[0-9]{8}'\n")
+	if out, _, code := call(t, "", "list-patterns", "--config", cfg); code != 0 || !strings.Contains(out, "custom:emp") {
+		t.Errorf("list-patterns --config: code %d, %q", code, out)
+	}
+	for _, args := range [][]string{{"doctor", "--confg", "x"}, {"doctor", "x"}, {"list-patterns", "x"}, {"version", "--jsn"}, {"doctor", "--json"}} {
+		if out, errOut, code := call(t, "", args...); code != exitUsage || out != "" || errOut == "" {
+			t.Errorf("%q: code %d, stdout %q", args, code, out)
+		}
+	}
+	if out, _, code := call(t, "", "doctor", "--help"); code != 0 || !strings.Contains(out, "Usage") {
+		t.Errorf("doctor --help: code %d, %q", code, out)
+	}
+}

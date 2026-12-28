@@ -158,7 +158,7 @@ func (s *Stream) emit(spans []span, to int) {
 		if sp.start > pos {
 			s.out = append(s.out, s.buf[pos:sp.start]...)
 		}
-		s.out = append(s.out, s.engine.detector.render(sp.rule, s.buf[max(sp.start, pos):sp.end], s.engine.display)...)
+		s.out = append(s.out, s.engine.detector.replacement(sp, s.buf, max(sp.start, pos), s.engine.display)...)
 		s.redactions++
 		pos = sp.end
 	}

@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -107,6 +108,21 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		argv = fs.Args()
 	}
+	versionJSON := false
+	switch subcommand {
+	case "doctor", "list-patterns", "version":
+		rest := fs.Args()[1:]
+		if subcommand == "version" {
+			versionJSON = slices.Contains(rest, "--json")
+			rest = slices.DeleteFunc(slices.Clone(rest), func(a string) bool { return a == "--json" })
+		}
+		if err := fs.Parse(rest); err != nil {
+			return usageError(err)
+		}
+		if fs.NArg() > 0 {
+			return usageError(fmt.Errorf("%s takes no arguments, but got %q", subcommand, fs.Arg(0)))
+		}
+	}
 
 	switch {
 	case showHelp:
@@ -124,7 +140,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "doctor":
 		return cmdDoctor(o.configPath, stdout)
 	case "version":
-		return cmdVersion(fs.Args()[1:], stdout)
+		return cmdVersion(versionJSON, stdout)
 	default:
 		return usageError(fmt.Errorf("unknown subcommand %q", subcommand))
 	}
@@ -317,15 +333,13 @@ func selfTest() (failed []string) {
 	return failed
 }
 
-func cmdVersion(args []string, stdout io.Writer) int {
-	for _, a := range args {
-		if a == "--json" {
-			json.NewEncoder(stdout).Encode(struct {
-				Version string `json:"version"`
-				Commit  string `json:"commit"`
-			}{version, commit})
-			return 0
-		}
+func cmdVersion(asJSON bool, stdout io.Writer) int {
+	if asJSON {
+		json.NewEncoder(stdout).Encode(struct {
+			Version string `json:"version"`
+			Commit  string `json:"commit"`
+		}{version, commit})
+		return 0
 	}
 	fmt.Fprintf(stdout, "mask-pipe %s (%s)\n", version, commit)
 	return 0

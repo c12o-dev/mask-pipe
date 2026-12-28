@@ -36,8 +36,14 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
   a label, because it cannot be told apart from the last line of the key. For
   the same reason a complete key whose last line is very short can now leave two
   labels.
-- After such a key, lines such as `x-request-id: 1` or `Version: 2` disappeared.
-  They are now shown.
+- After such a key, lines such as `x-request-id: 1` or `Version: 2` disappeared,
+  and so did settings such as `status=ok`. They are now shown.
+- A Telegram bot token was shown in the URLs of the Bot API,
+  `https://api.telegram.org/bot…/`.
+- `{"password":12345678}` became invalid JSON, because the label had no quotes.
+- `mask-pipe doctor --config <path>` ignored the flag and reported on the default
+  configuration. Flags now also work behind `doctor`, `list-patterns` and
+  `version`, and unknown flags and arguments there are reported.
 
 ## [0.2.0] - 2026-12-27
 

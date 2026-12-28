@@ -45,7 +45,7 @@ Examples are templates such as `KEY=<<ghp_{an:36}>>`. Tests fill them with rando
 
 ### Mask replacement format
 
-A value is replaced with `[REDACTED:<id>]`. Up to 0.1, its first and last four characters were shown, which gives away most of a short password. `--show-tail` and `--mask-char` change the display; see [001](001-cli-interface.md).
+A value is replaced with `[REDACTED:<id>]`. Up to 0.1, its first and last four characters were shown, which gives away most of a short password. A number that is a value in JSON gets the label in quotes, so that the JSON can still be parsed: `{"password":"[REDACTED:named_secret]"}`. A `replacement` from the config is used as it is. `--show-tail` and `--mask-char` change the display; see [001](001-cli-interface.md).
 
 ### Adding a new pattern
 

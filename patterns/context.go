@@ -264,6 +264,9 @@ func (s *namedScan) value(start, end, v int, assign bool) int {
 	}
 	isStrong := classify(name, env) == strong
 	from, to, quoted := valueAt(line, v, start, env, isStrong)
+	if m := jsonNumber.FindSubmatchIndex(line[from:]); m != nil && !quoted && at(line, start-1) == '"' && at(line, end) != '=' {
+		to = from + m[3] // more objects may follow without a space
+	}
 	if next := s.try(start, end, from, to, quoted, env); next > 0 {
 		// Terraform shows a change as "old" -> "new".
 		rest := line[to:]
@@ -278,6 +281,8 @@ func (s *namedScan) value(start, end, v int, assign bool) int {
 	}
 	return 0
 }
+
+var jsonNumber = regexp.MustCompile(`^(-?[0-9]+(?:\.[0-9]+)?)(?:[\s,}\]]|$)`)
 
 var arrow = regexp.MustCompile(`^\\?["']?\s*->\s*`)
 

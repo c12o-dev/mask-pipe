@@ -105,6 +105,9 @@ func (k *keyState) body(plain []byte) (runs [][2]int, whole bool) {
 		if isHash(plain[start:m[1]]) {
 			continue
 		}
+		if n < longRun && isAssignment(plain[start:end]) {
+			continue
+		}
 		if lead := bytes.TrimLeft(trimmed[:start], " \t\"'`+-|>#*"); len(lead) == 0 && end == len(trimmed) {
 			// The line holds nothing else.
 			fits := k.width >= shortRun && !k.last && n <= k.width
@@ -158,6 +161,21 @@ func isHash(v []byte) bool {
 	}
 	return len(v) >= 32
 }
+
+// isAssignment reports whether v is a setting such as status=ok. In base64
+// nothing follows a "=" but another one. Quoted-printable text writes characters
+// of a key as =3D, and a mixed part could be a piece of a key behind a name.
+func isAssignment(v []byte) bool {
+	parts := bytes.Split(v, []byte("="))
+	for i, p := range parts {
+		if len(p) == 0 || len(p) >= 8 && hasAllClasses(p) || i > 0 && quotedPrintable.Match(p) {
+			return false
+		}
+	}
+	return len(parts) > 1
+}
+
+var quotedPrintable = regexp.MustCompile(`^(?:3D|2B|2F)`)
 
 // certain reports whether v, alone on its line, looks so much like key material
 // that the line may vanish without a label. "Success" and "README" could be the

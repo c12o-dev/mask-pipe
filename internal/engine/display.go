@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -23,6 +24,27 @@ type Display struct {
 
 // maskWidth is fixed so that a mask does not reveal the length of the value.
 const maskWidth = 8
+
+var (
+	jsonLabel  = regexp.MustCompile(`(\\*")\s*:\s*\[?\s*$`)
+	jsonNumber = regexp.MustCompile(`^-?[0-9]+(?:\.[0-9]+)?$`)
+)
+
+// replacement returns what stands for line[from:sp.end]. A label in place of a
+// JSON number gets quotes, because the line could not be parsed without them.
+func (d *Detector) replacement(sp span, line []byte, from int, disp Display) string {
+	r := d.render(sp.rule, line[from:sp.end], disp)
+	if i := sp.rule - firstCustom; disp.DryRun || from != sp.start || i >= 0 && i < len(d.customs) && d.customs[i].Replacement != "" {
+		return r
+	}
+	if !jsonNumber.Match(line[sp.start:sp.end]) {
+		return r
+	}
+	if m := jsonLabel.FindSubmatch(line[max(0, sp.start-64):sp.start]); m != nil {
+		return string(m[1]) + r + string(m[1])
+	}
+	return r
+}
 
 func (d *Detector) render(rule int, value []byte, disp Display) string {
 	if rule == dropped {
