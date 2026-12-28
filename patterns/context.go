@@ -27,6 +27,7 @@ var (
 	weakNames   = []string{
 		"secret", "token", "credential", "credentials", "xamzsignature",
 		"accesskey", "apikey", "privatekey", "encryptionkey", "signingkey", "secretkey", "accountkey", "masterkey", "authkey",
+		"tls.key", // in a Kubernetes Secret
 	}
 	// pluralNames count only in NAME=value form; "tokens: 4096" is a statistic.
 	pluralNames = []string{"secrets", "tokens", "apikeys", "accesskeys"}
@@ -52,7 +53,7 @@ func classify(name []byte, env bool) strength {
 		return harmless // "--- PASS: TestName"
 	}
 	n := withoutSuffix(name)
-	if n == "pass" || strings.HasSuffix(n, "_pass") || strings.HasSuffix(n, ".pass") || strings.HasSuffix(n, "dbpass") {
+	if n == "pass" || strings.HasSuffix(n, "_pass") || strings.HasSuffix(n, ".pass") || strings.HasSuffix(n, "dbpass") || strings.HasSuffix(n, "requirepass") {
 		return strong
 	}
 	n = strings.ReplaceAll(n, "_", "")
@@ -315,7 +316,7 @@ func (s *namedScan) try(start, end, from, to int, quoted, env bool) int {
 // fields, on one line in JSON and on two in YAML or indented JSON.
 var (
 	nameField  = regexp.MustCompile(`(?i)(?:^|[\s{,\-])["']?(?:name|key)["']?\s*:\s*["']?([\w.\-]+)["']?\s*,?\s*(?:$|["'])`)
-	valueField = regexp.MustCompile(`(?i)^[\s{,]*["']?value["']?\s*:\s*`)
+	valueField = regexp.MustCompile(`(?i)^[\s{,]*\\?["']?value\\?["']?\s*:\s*`)
 )
 
 // isSecretField also knows headers, which HAR files list by name and value.
@@ -330,6 +331,11 @@ func isSecretField(name []byte) bool {
 func (s *namedScan) pair() {
 	if !bytes.Contains(s.line, []byte("alue")) {
 		return
+	}
+	for _, m := range terraformInline.FindAllIndex(s.line, -1) {
+		if from, to := ValueField(s.line[m[1]:]); to > from {
+			s.emit(m[1]+from, m[1]+to)
+		}
 	}
 	for pos := 0; pos < len(s.line); {
 		m := nameField.FindSubmatchIndex(s.line[pos:])
@@ -366,9 +372,12 @@ func ValueField(line []byte) (start, end int) {
 	if m == nil {
 		return 0, 0
 	}
-	from, to, _ := valueAt(line, m[1], 0, false, true)
-	if to <= from || placeholder.Match(line[from:to]) {
+	from, to, quoted := valueAt(line, m[1], 0, false, true)
+	if to <= from || placeholder.Match(line[from:to]) || !quoted && (line[from] == '{' || line[from] == '[') {
 		return 0, 0
+	}
+	if m := jsonNumber.FindSubmatchIndex(line[from:]); m != nil && !quoted {
+		to = from + m[3]
 	}
 	return from, to
 }
@@ -777,6 +786,8 @@ var (
 	sqlCode = regexp.MustCompile(`^(?:\?|:\w+|\$[0-9]+|[#$]?\{[^}]*\}|["']?\s*(?:[+.]|\|\|)\s.*)$`)
 )
 
+func isUpper(r rune) bool { return 'A' <= r && r <= 'Z' }
+
 // eachSQLPassword calls visit with the place behind each label in statements
 // such as "ALTER USER app PASSWORD '...'" and "CREATE USER app IDENTIFIED BY
 // '...'", and with the extent of the value there, empty if it is no password.
@@ -786,6 +797,9 @@ var (
 // the start of such a statement, or in the capitals of SQL.
 func eachSQLPassword(line []byte, visit func(label, start, end int, open bool)) {
 	user := sqlUser.FindIndex(line)
+	if user == nil && !bytes.ContainsFunc(line, isUpper) {
+		return // sqlLabel is slow, and without a statement only capitals count
+	}
 	for _, m := range sqlLabel.FindAllSubmatchIndex(line, -1) {
 		set, equals, identified, as := m[2] >= 0, m[4] >= 0, m[6] >= 0, m[8] >= 0
 		// "could not create user bob: password 'x' is too short"

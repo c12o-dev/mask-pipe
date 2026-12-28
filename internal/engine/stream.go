@@ -29,7 +29,7 @@ type Stream struct {
 	sent int    // how much of buf has been written out
 	key  keyState
 	// namedAbove is set when the previous line named a secret whose value
-	// follows on this one, as in a Kubernetes env list.
+	// follows on this one, as in a Kubernetes env list or in .netrc.
 	namedAbove bool
 	checked    int // length of buf at the last Idle
 
@@ -127,12 +127,20 @@ func (s *Stream) line() (vanished bool) {
 	}
 	if s.engine.detector.pairs {
 		if s.namedAbove {
-			if from, to := patterns.ValueField(plain); to > from {
+			from, to := patterns.ValueField(plain)
+			if to <= from {
+				from, to = patterns.NetrcPassword(plain)
+			}
+			if to > from {
 				from, to = rawSpan(at, from, to)
 				spans = append(spans, span{from, to, s.engine.detector.named})
 			}
 		}
+		keep := patterns.AnnouncesSecret(plain) || s.namedAbove && patterns.KeepsAnnouncement(plain)
 		s.namedAbove = patterns.NamesSecret(plain)
+		if keep {
+			s.namedAbove = true
+		}
 	}
 	s.emit(s.engine.detector.find(s.buf, plain, at, spans), len(s.buf))
 	return false
@@ -204,11 +212,14 @@ func (s *Stream) cutLine() {
 // Idle shows as much of an unfinished line as is safe. Callers use it when no
 // input has arrived for a moment, so that prompts and progress appear.
 func (s *Stream) Idle() error {
-	if len(s.buf) == s.checked || s.key.active || s.namedAbove || s.engine.detector.customSpaces {
+	if len(s.buf) == s.checked || s.key.active || s.engine.detector.customSpaces {
 		return nil
 	}
 	s.checked = len(s.buf)
 	plain, at := plainText(s.buf)
+	if s.namedAbove && (at != nil || patterns.MayBeValue(plain)) {
+		return nil
+	}
 	hold := s.engine.holdFrom(plain)
 	if at != nil {
 		// Like find, look at the raw text too: an escape may swallow a letter.
@@ -232,6 +243,8 @@ func (e *Engine) holdFrom(line []byte) int {
 	hold := len(line)
 	low := lowerASCII(line)
 	word := bytes.LastIndexAny(line, " \t") + 1 // start of the unfinished word
+	// "--password VALUE" and "set -gx PASSWORD VALUE" have no separator.
+	spaced := bytes.Contains(line, []byte("--")) || bytes.Contains(line, []byte("set"))
 	if len(e.detector.customs) > 0 {
 		hold = word
 	}
@@ -253,7 +266,7 @@ func (e *Engine) holdFrom(line []byte) int {
 				}
 			default:
 				for i := bytes.Index(low, w); i >= 0; i = indexFrom(low, w, i+1) {
-					if v := afterLabel(line, i+len(w), false); v >= 0 {
+					if v := afterLabel(line, i+len(w), spaced); v >= 0 {
 						hold = min(hold, v)
 						break
 					}
@@ -303,7 +316,7 @@ func afterLabel(line []byte, i int, spaceSep bool) int {
 		sep = sep || line[i] != ' ' && line[i] != '\t'
 		i++
 	}
-	if i < len(line) && !sep && !spaceSep && !bytes.Contains(line, []byte("--")) && !bytes.Contains(line, []byte("set")) {
+	if i < len(line) && !sep && !spaceSep {
 		return -1
 	}
 	return i

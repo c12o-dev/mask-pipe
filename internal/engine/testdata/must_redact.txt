@@ -605,8 +605,6 @@ user=jo password=<<kingfisher>> host=db
 new_password: <<kingfisher!>>
 <password><<kingfisher>></password>
 | password | <<kingfisher>> |
-Server=db;UID=sa;PWD=<<kingfisher>>;Encrypt=yes
-Driver={x};UID=sa;PWD=<<{an:12}>>;Encrypt=yes
 https://api.telegram.org/bot<<{d:10}:AA{url:33}>>/sendMessage
 GET /bot<<{d:10}%3AAA{url:33}>>/getMe 200
 # xml_secret
@@ -632,3 +630,75 @@ GET /bot<<{d:10}%3AAA{url:33}>>/getMe 200
 <parameter name="password" encrypted="false" value="<<{an:4}>{an:11}7>>">
 <entry key="password"> <<{an:15}7>> </entry>
 <property name="password" value="<<{cipher}{hex:31}7>>"/>
+# discord_token
+DISCORD=<<MTIzNDU2Nzg5MDEyMzQ1Njc4.{url:6}.{url:38}>>
+client.run("<<MTIzNDU2Nzg5MDEyMzQ1Njc4.{url:6}.{url:38}>>")
+logging in with <<OTg3NjU0MzIxMDk4NzY1NDMyMQ.{url:6}.{url:38}>>
+Authorization: Bot <<NDU2Nzg5MDEyMzQ1Njc4OTA.{url:6}.{url:27}>>
+log\n<<MTIzNDU2Nzg5MDEyMzQ1Njc4.{url:6}.{url:38}>>\nnext
+# japanese_password
+初期パスワード：<<{an:11}7>>
+パスワード: <<{an:11}7>>
+仮パスワードは「<<{an:11}7>>」です
+パスワード（初回のみ）：<<{an:11}7>>
+"パスワード":"<<{an:11}7>>"
+暗証番号：<<{d:4}>>
+パスワード：<<{an:7}7{an:4}>>を入力してください
+# command_password
+mysql -uroot -p<<{an:12}>> db
++ mysqldump -h db -u root -p'<<{an:5} {an:6}>>' app
+docker exec db mysql -uroot -p"<<{an:12}>>" -e 'select 1'
+/usr/bin/mysqladmin -p<<{al:12}>> ping
+sshpass -p <<{an:12}>> ssh -p 22 jo@host
+sshpass -p'<<{an:12}>>' scp a b
+ssh-keygen -t ed25519 -N "<<{an:4} {an:7}>>" -f key
+mariadb -p<<{an:12}>>
+# spaced_secret
+requirepass <<{an:12}>>
+masterauth <<{an:12}>>
+CONFIG SET requirepass "<<{an:12}>>"
+redis-server --requirepass <<{an:12}>> --port 6379
+requirepass <<kingfisher>>
+DB_PASSWORD	<<{an:11}7>>
+user	jo	password	<<{an:11}7>>	port	1
+api_key	<<{an:31}7>>
+password	<<kingfisher>>
+The password is <<{an:11}7>>
+Your new password is: <<{an:11}7>>.
+password was set to '<<{an:11}7>>'
+[Note] A temporary password is generated for root@localhost: <<{an:4}!{an:7}>>
+# laravel_key
+APP_KEY=<<base64:{b64:43}=>>
+APP_KEY: <<base64:{b64:43}=>>
+"app.key": "<<base64:{b64:43}=>>"
+'key' => '<<base64:{b64:43}=>>',
+APP_KEY=<<base64:{b64:22}==>>
+# pgpass_password
+db.example.com:5432:app:jo:<<{an:12}>>
+*:*:*:jo:<<{an:12}>>
+localhost:5432:*:postgres:<<kingfisher>>
+10.0.0.1:6432:app:jo:<<{an:6}\:{an:5}>>
+db:5433:app:jo:<<{an:12}>>
+# jwk_private_key
+{"kty":"EC","crv":"P-256","d":"<<{url:40}aB3>>"}
+  "d": "<<{url:40}aB3>>",
+  "dp": "<<{url:90}aB3>>",
+{"kty":"oct","k":"<<{url:40}aB3>>"}
+{\"kty\":\"OKP\",\"d\":\"<<{url:40}aB3>>\"}
+  "qi": "<<{url:90}aB3>>"
+# named_secret, further layouts
+  tls.key: <<TUlJ{an:36}7>>
+{"db":{"sensitive":true,"type":"string","value":"<<{an:12}>>"}}
+redis-server --requirepass=<<{an:12}7>>
+Server=db;UID=sa;PWD=<<kingfisher>>;Encrypt=yes
+Driver={x};UID=sa;PWD=<<{an:12}>>;Encrypt=yes
+test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p<<{an:12}>>"]
+mysql -e "select 1;" -uroot -p<<{an:12}>>
+ssh-keygen -p -P {an:9} -N <<{an:12}>> -f key
+ssh-keygen -p -N <<{an:12}>> -P {an:9} -f key
+ssh-keygen -p -N {an:9} -P <<{an:12}>> -f key
+初期パスワード：<<kingfisher>>
+初期パスワード：　<<{an:11}7>>
+password： <<{an:11}7>>
+password was set to '<<{an:5}Md5{an:4}>>'
+初期パスワード：<<{an:5}Md5{an:4}>>

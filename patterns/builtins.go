@@ -437,8 +437,85 @@ var Builtins = []Rule{
 		Source: "https://learn.microsoft.com/dotnet/framework/configure-apps/file-schema/appsettings/, https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-properties-detailed.html", Verified: "2026-12-28",
 	},
 	{
+		ID: "discord_token", Name: "Discord bot token", Keywords: []string{"."}, Find: findDiscordToken, Hold: holdAt(discordOpen),
+		Examples: []string{
+			"DISCORD=<<MTIzNDU2Nzg5MDEyMzQ1Njc4.{url:6}.{url:38}>>", `client.run("<<MTIzNDU2Nzg5MDEyMzQ1Njc4.{url:6}.{url:38}>>")`, "logging in with <<OTg3NjU0MzIxMDk4NzY1NDMyMQ.{url:6}.{url:38}>>",
+			"Authorization: Bot <<NDU2Nzg5MDEyMzQ1Njc4OTA.{url:6}.{url:27}>>", `log\n<<MTIzNDU2Nzg5MDEyMzQ1Njc4.{url:6}.{url:38}>>\nnext`,
+		},
+		NonExamples: []string{
+			"MTIzNDU2Nzg5MDEyMzQ1Njc4", "MTIzNDU2Nzg5MDEyMzQ1Njc4.{url:6}", "Module{an:18}.{url:6}.{url:38}", "MTIzNDU2Nzg5MDEyMzQ1Njc4.{url:6}.short", "eyJ{an:21}.{url:6}.{url:38}", "node_modules/a.config.js", "1.234567.89",
+		},
+		Source: "https://discord.com/developers/docs/reference#authentication", Verified: "2026-12-29",
+	},
+	{
+		ID: "japanese_password", Name: "Password with a Japanese label", MidWord: true, Keywords: []string{"パスワード", "パスフレーズ", "暗証番号", "：", "＝"},
+		Find: findJapanesePassword, Hold: holdJapanese,
+		Examples: []string{
+			"初期パスワード：<<{an:11}7>>", "パスワード: <<{an:11}7>>", "仮パスワードは「<<{an:11}7>>」です", "パスワード（初回のみ）：<<{an:11}7>>", `"パスワード":"<<{an:11}7>>"`, "暗証番号：<<{d:4}>>", "パスワード：<<{an:7}7{an:4}>>を入力してください", "初期パスワード：<<kingfisher>>", "初期パスワード：　<<{an:11}7>>", "password： <<{an:11}7>>",
+		},
+		NonExamples: []string{
+			"パスワード: 8文字以上で入力してください", "パスワード：", "パスワード：********", "パスワードは必須です", "パスワード：<password>", "暗証番号は4桁です", "パスワード: 12345678文字", "パスワード：英数字8文字", "パスワード: invalid", "パスワードは1Passwordで管理", "パスワードはSHA256でハッシュ化されます", "パスワード: OAuth2を使用", "注意：kingfisher7", "パスワード：https://example.com/reset2",
+		},
+		Source: "docs/specs/002-pattern-library.md", Verified: "2026-12-29",
+	},
+	{
+		ID: "command_password", Name: "Password in a short option of mysql, sshpass or ssh-keygen", MidWord: true, Keywords: []string{"mysql", "mariadb", "sshpass", "ssh-keygen"},
+		Find: findCommandPassword, Hold: holdCommand,
+		Examples: []string{
+			"mysql -uroot -p<<{an:12}>> db", "+ mysqldump -h db -u root -p'<<{an:5} {an:6}>>' app", `docker exec db mysql -uroot -p"<<{an:12}>>" -e 'select 1'`, "/usr/bin/mysqladmin -p<<{al:12}>> ping", "sshpass -p <<{an:12}>> ssh -p 22 jo@host",
+			"sshpass -p'<<{an:12}>>' scp a b", `ssh-keygen -t ed25519 -N "<<{an:4} {an:7}>>" -f key`, "mariadb -p<<{an:12}>>",
+			`test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p<<{an:12}>>"]`, `mysql -e "select 1;" -uroot -p<<{an:12}>>`,
+		},
+		NonExamples: []string{
+			"mysql -u root -p", "mysql -u root -p app", "mysql -P3306 -h db", "mysql -p$PASS db", `mysql -p"$MYSQL_PASSWORD" db`, "mysql -p${PASS}", "docker run --name mysql -p3306:3306 mysql:8", "docker run --name mysql -p 3306:3306 mysql:8",
+			`ssh-keygen -t ed25519 -N "" -f key`, "ssh-keygen -N '' -f key", "sshpass -e ssh host", "mysql -p<password>", "mysql is up; mkdir -parents", "the mysql client",
+			"find /var/lib/mysql -type f -print", "rsync -a /var/lib/mysql -progress", "docker run -d --name mysql -p3306 mysql", "docker run --name mysql -p3306-3310:3306-3310 x",
+		},
+		Source: "https://dev.mysql.com/doc/refman/8.4/en/password-security-user.html", Verified: "2026-12-29",
+	},
+	{
+		ID: "spaced_secret", Name: "Password after its name and a blank", MidWord: true, Keywords: []string{"pass", "masterauth", "pwd", "secret", "token", "key", "credential"},
+		Find: findSpaced, Hold: holdSpaced,
+		Examples: []string{
+			"requirepass <<{an:12}>>", "masterauth <<{an:12}>>", `CONFIG SET requirepass "<<{an:12}>>"`, "redis-server --requirepass <<{an:12}>> --port 6379", "requirepass <<kingfisher>>",
+			"DB_PASSWORD\t<<{an:11}7>>", "user\tjo\tpassword\t<<{an:11}7>>\tport\t1", "api_key\t<<{an:31}7>>", "password\t<<kingfisher>>",
+			"The password is <<{an:11}7>>", "Your new password is: <<{an:11}7>>.", "password was set to '<<{an:11}7>>'", "[Note] A temporary password is generated for root@localhost: <<{an:4}!{an:7}>>",
+		},
+		NonExamples: []string{
+			"requirepass", "# requirepass foobared", "the requirepass option is set", "requirepass is not set", "requirepass $REDIS_PASS", "ok  \texample.com/app/password\t0.412s", "DB_PASSWORD\t2026-12-26T10:00:00Z", "password\t24 bytes", "token\t1024", "id\tpassword\temail",
+			"user\tpassword\temail\tcreated", "password\tstring", "The password is required", "the password is 8 characters", "password is base64-encoded", "password is SHA256", "password is case-sensitive now", "the password is incorrect", "key\tvalue12345", "password is 12-character", "parse_token\tsrc/lexer2.go\t1", "Secret\tdefault/db-creds-7f9c6\tsynced", "the password is 2FA-protected",
+		},
+		Source: "https://redis.io/docs/latest/operate/oss_and_stack/management/security/", Verified: "2026-12-29",
+	},
+	{
+		ID: "laravel_key", Name: "Laravel application key", MidWord: true, Keywords: []string{"base64:"}, Hold: holdAt(laravelOpen),
+		Regex: re(laravelLabel + `(base64:(?:[A-Za-z0-9+/]{43}=|[A-Za-z0-9+/]{22}==))`), Group: 1,
+		Examples: []string{
+			"APP_KEY=<<base64:{b64:43}=>>", "APP_KEY: <<base64:{b64:43}=>>", `"app.key": "<<base64:{b64:43}=>>"`, "'key' => '<<base64:{b64:43}=>>',", "APP_KEY=<<base64:{b64:22}==>>",
+		},
+		NonExamples: []string{"APP_KEY=", "APP_KEY=base64:", "APP_KEY=base64:short=", "sha256-base64:{b64:43}=", "key: base64:{b64:10}", "data:image/png;base64:{b64:43}="},
+		Source:      "https://laravel.com/docs/12.x/encryption", Verified: "2026-12-29",
+	},
+	{
+		ID: "pgpass_password", Name: "Password in PostgreSQL's .pgpass", MidWord: true, Keywords: []string{":*:", ":5432:", ":5433:", ":6432:"}, Find: findPgpass, Hold: holdPgpass,
+		Examples: []string{
+			"db.example.com:5432:app:jo:<<{an:12}>>", "*:*:*:jo:<<{an:12}>>", "localhost:5432:*:postgres:<<kingfisher>>", "10.0.0.1:6432:app:jo:<<{an:6}\\:{an:5}>>", "db:5433:app:jo:<<{an:12}>>",
+		},
+		NonExamples: []string{"db:5432:app:jo:", "db:5432:app:jo:***", "main.go:12:5:error:unused", "0.0.0.0:5432->5432/tcp, :::5432->5432/tcp", "hostname:port:database:username:password", "tcp:5432:open", "at db:5432:app:jo:{an:12} there", "daemon:*:19000:0:99999:7:::", "arn:*:lambda:*:*:function:foo", "app.log:5432:10:20:30"},
+		Source:      "https://www.postgresql.org/docs/current/libpq-pgpass.html", Verified: "2026-12-29",
+	},
+	{
+		ID: "jwk_private_key", Name: "Private part of a JSON Web Key", Context: true, MidWord: true,
+		Keywords: []string{`"d"`, `"d\"`, `"p"`, `"p\"`, `"q"`, `"q\"`, `"dp"`, `"dp\"`, `"dq"`, `"dq\"`, `"qi"`, `"qi\"`, `"k"`, `"k\"`}, Find: findJWK,
+		Examples: []string{
+			`{"kty":"EC","crv":"P-256","d":"<<{url:40}aB3>>"}`, `  "d": "<<{url:40}aB3>>",`, `  "dp": "<<{url:90}aB3>>",`, `{"kty":"oct","k":"<<{url:40}aB3>>"}`, `{\"kty\":\"OKP\",\"d\":\"<<{url:40}aB3>>\"}`, `  "qi": "<<{url:90}aB3>>"`,
+		},
+		NonExamples: []string{`{"d":"M10 10L20 20"}`, `{"d":"{hex:64}"}`, `{"kty":"EC","x":"{url:43}","y":"{url:43}"}`, `{"k":"{an:43}"}`, `{"p":"{an:43}"}`, `"d": 5`, `{"kid":"{url:43}"}`},
+		Source:      "https://www.rfc-editor.org/rfc/rfc7518#section-6", Verified: "2026-12-29",
+	},
+	{
 		ID: NamedSecretID, Name: "Value labelled as a password, secret, token or key", Context: true,
-		Keywords: []string{"pass", "pwd", "secret", "token", "key", "credential", "x-amz-signature", "cookie", "authorization"}, Find: findNamed, MidWord: true,
+		Keywords: []string{"pass", "pwd", "secret", "token", "key", "credential", "x-amz-signature", "cookie", "authorization", `"sensitive`}, Find: findNamed, MidWord: true,
 		Examples: []string{
 			"DB_PASSWORD=<<{an:20}>>", "      POSTGRES_PASSWORD: <<{an:19}7>>", `  password: <<{an:31}7>>`, `"api_key": "<<{an:31}7>>"`, `REDIS_PASSWORD="<<{an:3}7 {an:9}>>"`,
 			`"Env": ["POSTGRES_PASSWORD=<<{an:12}>>", "PATH=/bin"]`, "mysqldump --password=<<{an:11}7>> db", "tool --api-token <<{an:19}7>> run", "Server=x;Password=<<{an:11}7>>;Database=y",
@@ -449,6 +526,7 @@ var Builtins = []Rule{
 			"password: <<correcthorsebattery>>", `{"password":"<<S3cr3t P@ss w0rd>>"}`, "spring.datasource.password=<<Abc$def{d:2}>>", "password: <<48{d:4}>>", "  password: <<aHVudGVy>>",
 			"DB_PASSWORD=<<(aB3{an:6})>>", "DB_PASSWORD=<</aB3/{an:5}>>", "DB_PASSWORD=<<correct horse battery staple>>", "password=<<abcDEF12&ghi{an:5}>>", "<password><<{an:11}7>></password>",
 			`["--password","<<{an:11}7>>"]`, `{"name":"DB_PASSWORD","value":"<<{an:14}>>"}`, "map[X-Api-Key:[<<{an:19}7>>]]", "DB_PASSWORD=<<{an:14}>> ./run.sh now",
+			"  tls.key: <<TUlJ{an:36}7>>", `{"db":{"sensitive":true,"type":"string","value":"<<{an:12}>>"}}`, "redis-server --requirepass=<<{an:12}7>>",
 			"password: <<abcdefghij>>", "password=<<changeme>>", "password = <<Sunshine>>", `"password": "<<letmein>>",`, "  passwd: <<admin>> # for tests", "Driver={x};Uid=sa;Pwd=<<kingfisher>>;", "Driver={x};UID=sa;PWD=<<{an:12}>>;Encrypt=yes", "Server=db;UID=sa;PWD=<<kingfisher>>;Encrypt=yes", "tool --password <<kingfisher>> run",
 			"password: <<correct-horse-battery-staple>>", "user=jo password=<<kingfisher>> host=db", "{user: jo, password: <<kingfisher>>, port: 1}", "new_password: <<kingfisher!>>",
 		},

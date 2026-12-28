@@ -121,6 +121,28 @@ $ grep -r root /etc/passwd
   "forgot_password": "forgot-password",
   --password string   Password for the registry
 Pass it with the --password flag.
+$ gh secret list
+DB_PASSWORD	2026-12-26T10:00:00Z
+API_TOKEN	2026-12-26T10:00:00Z
+ok  	example.com/app/password	0.412s
+id	user	password	email
+$ docker run -d --name mysql -p3306:3306 mysql:8
+$ mysql -u root -p app
+Enter password:
+$ ssh-keygen -t ed25519 -N "" -f key
+main.go:12:5:error:unused
+# requirepass foobared
+the password is 12 characters long
+password is base64-encoded
+初期パスワードはメールで送信されます
+暗証番号は4桁です
+login ok
+status password
+daemon:*:19000:0:99999:7:::
+arn:*:lambda:*:*:function:foo
+$ find /var/lib/mysql -type f -print
+パスワードは1Passwordで管理してください
+パスワードはSHA256でハッシュ化されます
       --password strings   passwords to try
 password: nullable
 Changing password: aborted
@@ -140,3 +162,4 @@ Changing password: aborted
 <input type="submit" name="reset_password" value="Reset password #1">
 <string name="lockscreen_password">"Passwort"</string>
 <Input type="password" onChange={e=>handleChange('password',e.target.value)}/>
+parse_token	src/lexer2.go	/^static
