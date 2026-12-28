@@ -70,12 +70,12 @@ mask-pipe list-patterns
 
 ## What It Redacts
 
-83 built-in patterns in three layers:
+84 built-in patterns in three layers:
 
 | Layer | Examples |
 |---|---|
 | **Known key formats** | AWS, Google Cloud, Azure, GitHub, GitLab, npm, PyPI, Docker Hub, Stripe, Shopify, Anthropic, OpenAI, Hugging Face, Slack, Discord, SendGrid, Vault, Terraform, Sentry, Notion, Figma, and more |
-| **Values recognised by context** | `DB_PASSWORD=…`, `"client_secret": "…"`, `Authorization: …`, `postgres://user:…@host`, cookies, `curl -u user:…`, Kubernetes env lists |
+| **Values recognised by context** | `DB_PASSWORD=…`, `"client_secret": "…"`, `Authorization: …`, `postgres://user:…@host`, cookies, `curl -u user:…`, `ALTER USER … PASSWORD '…'`, Kubernetes env lists |
 | **Values you name** | `--secret-env NAME`, also in base64, URL and JSON spelling |
 
 **Private keys** are hidden from the BEGIN marker on, even if the output is cut short, wrapped in JSON, or prefixed by container names.
@@ -142,7 +142,7 @@ mklogs() { mask-pipe run -- kubectl logs "$@"; }
 | **What it protects** | Terminal output | Git repos & logs | Files & commits | CI logs |
 | **When it runs** | Real-time (pipe) | Post-hoc scan | Pre-commit hook | CI runtime |
 | **Works locally** | Yes | Yes | Yes | No (CI only) |
-| **Built-in patterns** | 83 | 800+ | 30+ | Manual only |
+| **Built-in patterns** | 84 | 800+ | 30+ | Manual only |
 | **Designed for** | Screen sharing, logs, AI tools | Secret discovery | Commit prevention | CI log redaction |
 
 These tools are **complementary, not competing.** A solid setup uses all of them.

@@ -33,6 +33,11 @@ type Rule struct {
 	// secret by nothing but a space.
 	SpaceSep bool
 
+	// Hold, for rules whose keywords are ordinary words, returns where in an
+	// unfinished line a secret begins or may be about to, or its length. It
+	// takes the place of Keywords, Context and SpaceSep there.
+	Hold func(line []byte) int
+
 	// Examples and NonExamples are templates; see Expand.
 	Examples    []string
 	NonExamples []string

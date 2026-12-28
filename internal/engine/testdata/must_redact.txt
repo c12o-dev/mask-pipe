@@ -543,3 +543,36 @@ q\x3d<<ghp_{an:36}>>
 "password": "<<{an:6}\"{an:6}>>"
 DB_PASSWORD=<<{d:3}k>>
 password: <<{d:4}>>
+# sql_password
+ALTER USER app WITH PASSWORD '<<{an:16}>>';
+CREATE ROLE app LOGIN PASSWORD '<<{an:7} {an:6}>>' VALID UNTIL 'infinity';
+alter role app password '<<{an:4}''{an:12}>>'
+LOG:  statement: CREATE ROLE app NOSUPERUSER ENCRYPTED PASSWORD '<<SCRAM-SHA-256$4096:{b64:22}==${b64:43}=:{b64:43}=>>';
+CREATE USER 'app'@'%' IDENTIFIED BY '<<{an:16}>>';
+ALTER USER 'app'@'%' IDENTIFIED WITH caching_sha2_password BY '<<{an:16}>>'
+near 'IDENTIFIED BY "<<{an:16}>>"' at line 1
+GRANT ALL ON *.* TO 'app'@'%' IDENTIFIED BY PASSWORD '<<*{HEX:40}>>' WITH GRANT OPTION
+SET PASSWORD FOR 'app'@'%' = '<<{an:16}>>';
+SET PASSWORD FOR 'app'@'%' = PASSWORD('<<{an:16}>>');
+CREATE USER app IDENTIFIED BY <<{an:16}>>;
+{"sql":"CREATE USER app IDENTIFIED BY \"<<{an:16}>>\""}
++ psql -c 'ALTER USER app PASSWORD '\''<<{an:16}>>'\'''
+CREATE USER MAPPING FOR app SERVER s OPTIONS (user 'r', password '<<{an:16}>>');
+  WITH PASSWORD '<<{an:16}>>'
+ALTER USER 'app'@'%' IDENTIFIED WITH 'caching_sha2_password' AS '<<$A$005${an:60}>>' REQUIRE NONE
+2026-12-28 01:02:03 UTC [81] STATEMENT:  CREATE USER app PASSWORD '<<{an:16}>>'
+  WITH PASSWORD '<<Blue horse {an:7}7>>'
++ psql -c 'ALTER USER app PASSWORD '"'"'<<{an:16}>>'"'"''
+SET PASSWORD FOR app@localhost = '<<{an:16}>>';
+{"sql":"ALTER USER app WITH\nPASSWORD '<<{an:16}>>'"}
+{"sql":"CREATE USER app\nIDENTIFIED BY '<<{an:16}>>'"}
+alter user app identified by '<<correct horse battery staple>>';
+ALTER USER app PASSWORD   '<<{an:16}>>';
+ALTER USER app WITH PASSWORD E'<<{an:16}>>';
+ALTER USER app WITH PASSWORD $$<<{an:16}>>$$;
+CREATE OR REPLACE USER app PASSWORD '<<{an:16}>>'
+ALTER LOGIN sa WITH PASSWORD = '<<{al:16}>>';
+    PASSWORD '<<{an:16}>>'
+{"q":"ALTER USER app PASSWORD \u0027<<{an:16}>>\u0027"}
+CREATE DATABASE LINK l CONNECT TO app IDENTIFIED BY <<{an:16}>> USING 'db';
+ALTER USER app IDENTIFIED BY "n" REPLACE "<<{an:16}>>"
