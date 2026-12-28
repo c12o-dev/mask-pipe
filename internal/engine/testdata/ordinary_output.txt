@@ -105,3 +105,22 @@ Password:
 [sudo] password for jo:
 Your one-time code will be sent by email.
 パスワード: 8文字以上で入力してください
+$ psql
+psql: error: password: authentication failed for user "jo"
+login: password=invalid user=jo
+validation failed: password: required
+passwd: password updated successfully
+passwd:         files systemd
+$ grep -r root /etc/passwd
+  password: String!
+  password?: string;
+  password: newPassword,
+    conn = connect(user=user, password=creds)
+  input[type=password]:focus { outline: none }
+  "password": "Password",
+  "forgot_password": "forgot-password",
+  --password string   Password for the registry
+Pass it with the --password flag.
+      --password strings   passwords to try
+password: nullable
+Changing password: aborted

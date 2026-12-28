@@ -1,7 +1,7 @@
 # 000 — Product Vision
 
 - **Status:** draft
-- **Last updated:** 2026-04-16
+- **Last updated:** 2026-12-29
 
 ## Summary
 
@@ -48,7 +48,7 @@ Existing tools do not cover this vector:
 
 ### Design principles
 
-1. **Precision over recall.** A false positive that shreds normal output is worse than a false negative. Built-in patterns target precision ≥99% on realistic input.
+1. **Precision over recall.** A false positive that shreds normal output is worse than a false negative. Built-in patterns target precision ≥99% on realistic input. There is one exception: after the names `password`, `passwd` and `pwd`, a word that could be a password is hidden even if it may be harmless; see [002](002-pattern-library.md).
 2. **Explicit over implicit.** Users pipe commands through mask-pipe on purpose. Automatic stdout masking (as attempted by 1Password `op run`) breaks TTY detection and is rejected as a default.
 3. **Local-first.** No telemetry, no cloud dependency, no account required. The free version runs entirely offline.
 4. **Open core.** The masking engine and built-in patterns are open source under MIT. Optional paid features (team pattern sync, audit logs) are separate and do not lock out the core use case.
