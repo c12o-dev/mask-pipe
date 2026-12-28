@@ -18,6 +18,14 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
   hidden, as in `https://….blob.core.windows.net/…&sig=…`. Whoever has such a
   link can use it until it expires. The new pattern is `azure_sas`.
 
+### Changed
+
+- After `password`, `passwd` or `pwd`, a value that is a plain word is hidden as
+  well, as in `password: changeme` or `Pwd=swordfish;`. Before, such words were
+  shown unless they stood in `NAME=value` in capitals. States and types such as
+  `invalid` or `string` stay visible. If a harmless word disappears, add it
+  as an `[[allowlist]]` entry in the config.
+
 ### Fixed
 
 - When the first line of a private key stood on the same line as its BEGIN

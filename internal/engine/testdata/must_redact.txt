@@ -591,3 +591,19 @@ ALTER LOGIN sa WITH PASSWORD = '<<{al:16}>>';
 {"q":"ALTER USER app PASSWORD \u0027<<{an:16}>>\u0027"}
 CREATE DATABASE LINK l CONNECT TO app IDENTIFIED BY <<{an:16}>> USING 'db';
 ALTER USER app IDENTIFIED BY "n" REPLACE "<<{an:16}>>"
+# named_secret, values that are plain words
+password: <<abcdefghij>>
+password=<<changeme>>
+password = <<Sunshine>>
+"password": "<<letmein>>",
+  passwd: <<admin>> # for tests
+Driver={x};Uid=sa;Pwd=<<kingfisher>>;
+tool --password <<kingfisher>> run
+password: <<correct-horse-battery-staple>>
+user=jo password=<<kingfisher>> host=db
+{user: jo, password: <<kingfisher>>, port: 1}
+new_password: <<kingfisher!>>
+<password><<kingfisher>></password>
+| password | <<kingfisher>> |
+Server=db;UID=sa;PWD=<<kingfisher>>;Encrypt=yes
+Driver={x};UID=sa;PWD=<<{an:12}>>;Encrypt=yes
