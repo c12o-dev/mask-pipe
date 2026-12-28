@@ -236,6 +236,10 @@ func (e *Engine) holdFrom(line []byte) int {
 		hold = word
 	}
 	for _, r := range e.detector.rules[firstCustom+len(e.detector.customs):] {
+		if r.Hold != nil {
+			hold = min(hold, r.Hold(line))
+			continue
+		}
 		for _, w := range r.Keywords {
 			w := lowerASCII([]byte(w))
 			switch {

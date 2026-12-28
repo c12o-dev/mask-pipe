@@ -694,6 +694,119 @@ func findDockerAuth(line []byte, emit func(int, int)) {
 	}
 }
 
+const (
+	// JSON logs write a line break as \n.
+	sqlStart = `(?:\b|\\[nrt])`
+	sqlSpace = `(?:\s|\\[nrt])+`
+)
+
+var (
+	sqlUser = regexp.MustCompile(`(?i)` + sqlStart + `(?:(?:create|alter)\s+(?:or\s+replace\s+)?(?:user|role|group|login|(?:\w+\s+){0,2}database\s+link)|grant\s.*?\sto)\s`)
+	// SQL Server writes PASSWORD = '...', MySQL SET PASSWORD FOR user = '...'.
+	sqlLabel = regexp.MustCompile(`(?i)` + sqlStart + `(?:(set\s+password\s+for\s[^=;]{1,200}=\s*(?:password\s*\(\s*)?|set\s+password\s*=\s*password\s*\(\s*)` +
+		`|(?:(?:with|login|encrypted)` + sqlSpace + `)?password(?:\s*(=)\s*n?|\s*\(\s*|` + sqlSpace + `)` +
+		`|(identified)` + sqlSpace + `(?:with\s+\S{1,80}\s+)?(?:by|(as))` + sqlSpace + `(?:(?:password|values)\s+)?)`)
+	// sqlQuote includes a quote as shells print it inside a quoted argument,
+	// and as JSON encoders write it.
+	sqlQuote   = regexp.MustCompile(`^(?:'\\''|'"'"'|\\u0027|[eE]?'|\\?"|\$\$)`)
+	sqlLetters = regexp.MustCompile(`^[A-Za-z]*`)
+	sqlWord    = regexp.MustCompile(`^[A-Za-z0-9][^\s;,"'()\\]*`)
+	// sqlOld follows the new password: IDENTIFIED BY new REPLACE old.
+	sqlOld = regexp.MustCompile(`(?i)^\\?["']?\s+replace\s+`)
+	// sqlCode is a parameter, or a statement that a program puts together.
+	sqlCode = regexp.MustCompile(`^(?:\?|:\w+|\$[0-9]+|[#$]?\{[^}]*\}|["']?\s*(?:[+.]|\|\|)\s.*)$`)
+)
+
+// eachSQLPassword calls visit with the place behind each label in statements
+// such as "ALTER USER app PASSWORD '...'" and "CREATE USER app IDENTIFIED BY
+// '...'", and with the extent of the value there, empty if it is no password.
+// open is set if more input could change what the value is.
+//
+// Prose says "password" and "identified by" too. So a label counts only after
+// the start of such a statement, or in the capitals of SQL.
+func eachSQLPassword(line []byte, visit func(label, start, end int, open bool)) {
+	user := sqlUser.FindIndex(line)
+	for _, m := range sqlLabel.FindAllSubmatchIndex(line, -1) {
+		set, equals, identified, as := m[2] >= 0, m[4] >= 0, m[6] >= 0, m[8] >= 0
+		// "could not create user bob: password 'x' is too short"
+		stated := user != nil && user[0] < m[0] && !bytes.Contains(line[user[0]:m[0]], []byte(": "))
+		label := line[m[0]:m[1]]
+		if label[0] == '\\' {
+			label = label[2:]
+		}
+		keyword := sqlLetters.Find(label)
+		capitals := bytes.Equal(keyword, bytes.ToUpper(keyword))
+		// PASSWORD alone needs the start of a line, as in an indented statement.
+		marked := capitals && !equals && (string(keyword) != "PASSWORD" || len(bytes.TrimSpace(line[:m[0]])) == 0 || line[m[0]] == '\\')
+		if !stated && !marked && !(set && capitals) {
+			continue
+		}
+		for next := m[1]; next > 0; {
+			start, end := next, next
+			next = 0
+			open := false
+			if q := sqlQuote.Find(line[start:]); q != nil {
+				if !set && !identified && q[len(q)-1] == '"' {
+					break // PASSWORD takes no double quotes, but prose does
+				}
+				start += len(q)
+				end = start + sqlStringEnd(line[start:], bytes.TrimLeft(q, "eE"))
+				open = end == len(line)
+			} else if stated && capitals && identified { // Oracle needs no quotes
+				end += len(sqlWord.Find(line[start:]))
+				open = end > start && end == len(line)
+				if strings.EqualFold(string(line[start:end]), "random") {
+					end = start
+				}
+			}
+			v := line[start:end]
+			if placeholder.Match(v) || sqlCode.Match(v) || pathLike.Match(v) ||
+				as && !bytes.ContainsAny(v, "*$") { // AS 'account', not a hash
+				end = start
+			}
+			visit(m[1], start, end, open)
+			if old := sqlOld.FindIndex(line[end:]); identified && end > start && old != nil {
+				next = end + old[1]
+			}
+		}
+	}
+}
+
+func findSQLPassword(line []byte, emit func(int, int)) {
+	eachSQLPassword(line, func(_, start, end int, _ bool) {
+		if end > start {
+			emit(start, end)
+		}
+	})
+}
+
+// holdSQLPassword returns where a password begins, or may be about to begin.
+func holdSQLPassword(line []byte) int {
+	hold := len(line)
+	eachSQLPassword(line, func(label, start, end int, open bool) {
+		if end > start || open {
+			hold = min(hold, label)
+		}
+	})
+	return hold
+}
+
+// sqlStringEnd returns the length of the string in front of its closing quote,
+// or all of v if that is missing.
+func sqlStringEnd(v, quote []byte) int {
+	for i := 0; i < len(v); i++ {
+		if bytes.HasPrefix(v[i:], quote) {
+			if len(quote) > 1 || !bytes.HasPrefix(v[i+1:], quote) {
+				return i
+			}
+			i++ // a doubled quote stands for itself
+		} else if v[i] == '\\' && len(quote) == 1 {
+			i++
+		}
+	}
+	return len(v)
+}
+
 // closes reports whether c is the closing bracket of one opened in v.
 func closes(v []byte, c byte) bool {
 	i := strings.IndexByte(")]}>", c)

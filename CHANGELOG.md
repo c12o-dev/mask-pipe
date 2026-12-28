@@ -8,6 +8,13 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 
 ## [Unreleased]
 
+### Added
+
+- Passwords in SQL statements that create or change a user are hidden, as in
+  `ALTER USER app PASSWORD '…'`, `IDENTIFIED BY '…'` and `SET PASSWORD FOR`.
+  Database logs, migrations and `set -x` print such statements. The new pattern
+  is `sql_password`.
+
 ### Fixed
 
 - When the first line of a private key stood on the same line as its BEGIN

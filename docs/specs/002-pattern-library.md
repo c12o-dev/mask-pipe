@@ -1,7 +1,7 @@
 # 002 — Built-in Pattern Library
 
 - **Status:** draft
-- **Last updated:** 2026-12-26
+- **Last updated:** 2026-12-28
 
 ## Summary
 
@@ -20,7 +20,7 @@ Patterns that cannot meet this bar belong behind an opt-in flag or in a separate
 `patterns/builtins.go` is the list. `mask-pipe list-patterns` prints it. It has three layers:
 
 1. **Formats** with a fixed, distinctive prefix, such as `ghp_`. Virtually free of false positives.
-2. **Context**: a value is a secret because of what stands next to it, as in `DB_PASSWORD=…`, `Authorization: …` or `scheme://user:…@`. The value must also look like one: placeholders, paths, identifiers and code are left alone. "password" is taken more seriously than "token" or "secret", which are ordinary words in programs. Being short does not save a value after "password" that passes these checks: 6 characters with a digit or a symbol such as `$` are enough, 4 are if they are all digits or stand in `NAME=value` (name in capitals, no spaces). Small letters alone could be a word and count from 16.
+2. **Context**: a value is a secret because of what stands next to it, as in `DB_PASSWORD=…`, `Authorization: …`, `ALTER USER app PASSWORD '…'` or `scheme://user:…@`. The value must also look like one: placeholders, paths, identifiers and code are left alone. A string in an SQL statement about a user is taken for a password even if it is a word; only placeholders, parameters and paths are left alone there. "password" is taken more seriously than "token" or "secret", which are ordinary words in programs. Being short does not save a value after "password" that passes these checks: 6 characters with a digit or a symbol such as `$` are enough, 4 are if they are all digits or stand in `NAME=value` (name in capitals, no spaces). Small letters alone could be a word and count from 16.
 3. **Known values** from `--secret-env`. Exact, for whatever the other two cannot know.
 
 Pattern IDs are stable: config files refer to them.
