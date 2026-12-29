@@ -299,6 +299,9 @@ func (e *Engine) holdFrom(line []byte) int {
 // listGap leads from a label to its value in ["--password","..."].
 var listGap = regexp.MustCompile(`^[\w\-]*\\?["'],\s*\\?["']`)
 
+// keyNumber is what stands behind the label in "Unseal Key 1: ...".
+var keyNumber = regexp.MustCompile("^( [0-9]{1,2})\\\\?[\"'`\\]]?[ \t]*[:=|]")
+
 // afterLabel returns where the value behind a label begins, given a position
 // within the label, or len(line) if it has not arrived. Without spaceSep it
 // returns -1 when the label is followed by a space and then by no separator,
@@ -307,6 +310,9 @@ func afterLabel(line []byte, i int, spaceSep bool) int {
 	const separators = ":=>|"
 	if m := listGap.FindIndex(line[i:]); m != nil {
 		return i + m[1]
+	}
+	if m := keyNumber.FindSubmatchIndex(line[i:]); m != nil {
+		i += m[3]
 	}
 	for i < len(line) && line[i] != ' ' && line[i] != '\t' && bytes.IndexByte([]byte(separators), line[i]) < 0 {
 		i++

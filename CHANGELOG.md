@@ -10,6 +10,9 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 
 ### Added
 
+- Labels written with a blank are recognised, as in `API Key: …`,
+  `Private Key: …` and Vault's `Unseal Key 1: …`. Before, only `API_KEY`,
+  `api-key` and the like were.
 - Passwords in SQL statements that create or change a user are hidden, as in
   `ALTER USER app PASSWORD '…'`, `IDENTIFIED BY '…'` and `SET PASSWORD FOR`.
   Database logs, migrations and `set -x` print such statements. The new pattern
@@ -43,6 +46,9 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 
 ### Fixed
 
+- A token or key of small letters and digits was shown if a line break written as
+  `\n` or `\r\n` followed it directly, as in JSON logs and in the HTTP traces of
+  Python.
 - When the first line of a private key stood on the same line as its BEGIN
   marker, the key was cut there, and 8 other lines followed, the rest of the key
   was printed.

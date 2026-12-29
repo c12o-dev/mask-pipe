@@ -547,6 +547,8 @@ var Builtins = []Rule{
 			"  tls.key: <<TUlJ{an:36}7>>", `{"db":{"sensitive":true,"type":"string","value":"<<{an:12}>>"}}`, "redis-server --requirepass=<<{an:12}7>>",
 			"password: <<abcdefghij>>", "password=<<changeme>>", "password = <<Sunshine>>", `"password": "<<letmein>>",`, "  passwd: <<admin>> # for tests", "Driver={x};Uid=sa;Pwd=<<kingfisher>>;", "Driver={x};UID=sa;PWD=<<{an:12}>>;Encrypt=yes", "Server=db;UID=sa;PWD=<<kingfisher>>;Encrypt=yes", "tool --password <<kingfisher>> run",
 			"password: <<correct-horse-battery-staple>>", "user=jo password=<<kingfisher>> host=db", "{user: jo, password: <<kingfisher>>, port: 1}", "new_password: <<kingfisher!>>",
+			"API Key: <<{an:31}7>>", "Your new API key: <<{hex:31}7>>", "Access key = <<{an:31}7>>", `"API Key": "<<{an:31}7>>",`, "| API Key | <<{an:31}7>> |", "Private Key: <<{an:42}7=>>",
+			`{"msg":"done\nAPI Key: <<{hex:31}7>>\n"}`, `b'GET / HTTP/1.1\r\nX-Api-Key: <<{hex:31}7>>\r\n\r\n'`, "Unseal Key 1: <<{al:20}{an:22}7=>>", "Recovery Key 12: <<{al:20}{an:22}7=>>", "Unseal Key: <<{al:20}{an:22}7=>>", "| Unseal Key 1 | <<{al:20}{an:22}7=>> |", `"Unseal Key 1": "<<{al:20}{an:22}7=>>"`, "Unseal Key 1 = <<{al:20}{an:22}7=>>", "Unseal Key 1=<<{al:20}{an:22}7=>>", "[Unseal Key 1]: <<{al:20}{an:22}7=>>", "`Unseal Key 1`: <<{al:20}{an:22}7=>>",
 		},
 		NonExamples: []string{
 			"password = password", "token = getToken()", "token: Token", "PASSWORD=$PASSWORD", "PASSWORD=${DB_PASSWORD:-}", "PASSWORD=", "password: <your password>", `password: "********"`,
@@ -560,6 +562,7 @@ var Builtins = []Rule{
 			"password: must be longer", "Password: incorrect", "password=invalid", `"password": "required"`, "password: String!", "password: nullable", "Changing password: aborted", "  -p, --password strings   passwords to try", "cd /x;PWD=/x", "password=newValue", "password = user_input", "login(user, password=creds)", "use the --password flag",
 			"passwd: files systemd", "input[type=password]:focus", "/etc/passwd:root", `"password": "new-password"`, `"password": "Password"`, "passphrase: kingfisher", "token: kingfisher", "api_key: kingfisher", "password=abc",
 			`errorKey: "TokenResponseFactory"`,
+			"API key: value", "Invalid API key: must be 32 characters", "API Key: <your API key>", "Public Key: {an:31}7", "Primary Key: {an:31}7", "SSH key: {an:31}7", "monkey access point key: {an:31}7", "API Key: https://example.com/keys/v2", "Private key: (hidden)", "Key 1: {an:31}7", "Signing key: SHA256:{an:43}", "Encryption key: arn:aws:kms:us-east-1:123456789012:key/1234", "Signing Key: {HEX:40}", "Access Key: Ctrl+Shift+F12", "Private Key: SHA256:{an:43}", "Private Key: id_ed25519_work2", "Private Key: ECDSA-P256-SHA384", "Secret key: arn:aws:kms:us-east-1:123456789012:key/12345678", "Your API  key: {an:31}7",
 		},
 		Source: "docs/specs/002-pattern-library.md", Verified: checked,
 	},

@@ -724,3 +724,20 @@ ssh-keygen -p -N {an:9} -P <<{an:12}>> -f key
 password： <<{an:11}7>>
 password was set to '<<{an:5}Md5{an:4}>>'
 初期パスワード：<<{an:5}Md5{an:4}>>
+# named_secret, labels written with a blank
+API Key: <<{an:31}7>>
+Your new API key: <<{hex:31}7>>
+"API Key": "<<{an:31}7>>",
+| API Key | <<{an:31}7>> |
+{"msg":"done\nAPI Key: <<{hex:31}7>>\n"}
+Private Key: <<{an:42}7=>>
+Unseal Key: <<{al:20}{an:22}7=>>
+Unseal Key 1: <<{al:20}{an:22}7=>>
+b'GET / HTTP/1.1\r\nX-Api-Key: <<{hex:31}7>>\r\n\r\n'
+| Unseal Key 1 | <<{al:20}{an:22}7=>> |
+{"msg":"Your token:<<\n{an:31}7>>\n"}
+private_key=<<{b64:76}\n{b64:76}>>
+secret: <<{al:5}7\n{an:31}7>>
+{"--password":"<<{an:15}7\n{lan:15}7>>"}
+secret: password=<<{an:7}7\n{lan:7}7>>
+API Key : {an:30}7\tprivate_key: <<{an:31}7>>
