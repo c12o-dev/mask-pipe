@@ -204,6 +204,7 @@ const (
 	directive = `(?i)(?:^\s*|config\s+set\s+["']?|--)(?:requirepass|masterauth)["']?\s+["']?`
 	sentence  = `(?i)\bpass(?:word|phrase)\s+(?:is|was)(?:\s+now)?(?:\s+set\s+to)?:?\s+["'` + "`" + `]?`
 	generated = `(?i)password is generated for \S{1,100}:\s+`
+	pairLabel = `^\s*(\w[\w.\-]*)(?: {2,}| +\| +)`
 	column    = `(?:^|[\t ])["']?([\w.\-]+)["']?\t+`
 )
 
@@ -223,6 +224,16 @@ var (
 	// measure is a time, a size or a duration, as lists of secrets show them.
 	measure = regexp.MustCompile(`^(?:[0-9]{4}-[0-9]{2}-[0-9]{2}.*|[0-9.,]+[A-Za-z%]{1,3}|[0-9]{1,5})$`)
 
+	// pairValue is a name and a value alone on a line, as "vault kv get" and
+	// the expanded display of psql print them.
+	pairValue = regexp.MustCompile(pairLabel + `(\S+)\s*$`)
+	algorithm = regexp.MustCompile(`(?i)sha(?:256|384|512)|pbkdf2|base64|oauth2|pkcs|x509`)
+	// digitInside tells random characters from names such as PostgreSQL16.
+	digitInside = regexp.MustCompile(`^[^.:,/]*[0-9][A-Za-z][^.:,/]*$`)
+	// hexKey also covers digests, but the name says that it is a secret.
+	hexKey   = regexp.MustCompile(`^[0-9a-f]{32,}$`)
+	pairOpen = regexp.MustCompile(pairLabel + `(\S*)$`)
+
 	spacedOpen = holdAt(regexp.MustCompile(directive+`(\S*)$`), regexp.MustCompile(sentence+`(\S*)$`), regexp.MustCompile(generated+`(\S*)$`))
 	columnOpen = regexp.MustCompile(`(?:^|[\t ])["']?([\w.\-]+)["']?\t+([^\s]*)$`)
 )
@@ -236,6 +247,23 @@ func findSpaced(line []byte, emit func(int, int)) {
 	if bytes.IndexByte(line, '\t') >= 0 {
 		findColumn(line, emit)
 	}
+	if m := secureText.FindSubmatchIndex(line); m != nil && !placeholder.Match(line[m[2]:m[3]]) {
+		emit(m[2], m[3])
+	}
+	if m := pairValue.FindSubmatchIndex(line); m != nil {
+		if classify(line[m[2]:m[3]], true) != harmless && isGenerated(line[m[4]:m[5]]) {
+			emit(m[4], m[5])
+		}
+	}
+}
+
+// isGenerated asks for more than plausible does: in two columns there may also
+// be types, versions, hosts and other names.
+func isGenerated(v []byte) bool {
+	if len(v) < 8 || placeholder.Match(v) || urlLike.Match(v) || pathLike.Match(v) || codeLike.Match(v) || algorithm.Match(v) {
+		return false
+	}
+	return hexKey.Match(v) || mixed(v) || digitInside.Match(v) && hasUpper.Match(v) && hasLower.Match(v) || looksRandom(v) && (len(v) >= 20 || bytes.ContainsAny(v, "0123456789"))
 }
 
 func isSpoken(line []byte) bool {
@@ -299,8 +327,14 @@ func holdSpaced(line []byte) int {
 	if isSpoken(line) {
 		hold = spacedOpen(line)
 	}
+	if m := pairOpen.FindSubmatchIndex(line); m != nil && classify(line[m[2]:m[3]], true) != harmless {
+		hold = min(hold, m[4])
+	}
 	if bytes.IndexByte(line, '\t') < 0 {
 		return hold
+	}
+	if m := secureOpen.FindSubmatchIndex(line); m != nil {
+		return min(hold, m[2])
 	}
 	if m := columnOpen.FindSubmatchIndex(line); m != nil && classify(line[m[2]:m[3]], true) != harmless {
 		hold = min(hold, m[4])
@@ -374,18 +408,31 @@ var (
 	terraformSensitive = regexp.MustCompile(`^\s*"sensitive"\s*:\s*true\s*,?\s*$`)
 	typeField          = regexp.MustCompile(`^\s*"type"\s*:\s*"[^"]*"\s*,?\s*$`)
 	terraformInline    = regexp.MustCompile(`"sensitive\\?"\s*:\s*true\s*,\s*(?:\\?"type\\?"\s*:\s*(?:\\?"[^"]*"|\[[^\]]*\])\s*,\s*)?`)
+	// secureType and azureID stand above "Value" in what "aws ssm get-parameter"
+	// and "az keyvault secret show" print.
+	secureType  = regexp.MustCompile(`^\s*"?Type"?\s*:\s*"?SecureString"?\s*,?\s*$`)
+	azureID     = regexp.MustCompile(`^\s*"id"\s*:\s*"https://[\w.\-]+\.vault\.[\w.]+/secrets/[^"]*"\s*,?\s*$`)
+	azureField  = regexp.MustCompile(`^\s*"(?:kid|managed|name|tags)"\s*:\s*(?:null|true|false|\{\}|"[^"]*")\s*,\s*$|^\s*"tags"\s*:\s*\{\s*$|^\s*"file-encoding"\s*:\s*"[^"]*"\s*$|^\s*\},\s*$`)
+	storeInline = regexp.MustCompile(`"Type\\?"\s*:\s*\\?"SecureString\\?"\s*,\s*` +
+		`|\.vault\.[\w.]+/secrets/[^"]*"\s*,\s*(?:"(?:kid|managed|name|tags)"\s*:\s*(?:null|true|false|\{[^{}]*\}|"[^"]*")\s*,\s*)*`)
+	secretString = regexp.MustCompile(`"SecretString\\?"\s*:\s*|^\s*SecretString:\s+`)
+	// secureText is the same as "aws --output text" prints it.
+	secureText = regexp.MustCompile(`\tSecureString\t([^\t]+)`)
+	secureOpen = regexp.MustCompile(`\tSecureString\t([^\t]*)$`)
 	// maybeValue is what the beginning of a value field can look like.
 	maybeValue = regexp.MustCompile(`(?i)^[\s{,]*["']?(?:v|va|val|valu|value["']?\s*(?::.*)?|p|pa|pas|pass|passw|passwo|passwor|password(?:\s.*)?)?$`)
 )
 
 // AnnouncesSecret reports whether the line says that a field below it is a
-// secret: a line of .netrc in front of the password, or a sensitive output of
-// Terraform.
+// secret: a line of .netrc in front of the password, a sensitive output of
+// Terraform, or the kind or address of an entry in a secret store.
 func AnnouncesSecret(line []byte) bool {
 	line = line[:min(len(line), 1024)]
 	switch at(bytes.TrimLeft(line, " \t"), 0) {
 	case '"':
-		return terraformSensitive.Match(line)
+		return terraformSensitive.Match(line) || secureType.Match(line) || azureID.Match(line)
+	case 'T':
+		return secureType.Match(line)
 	case 'm', 'd', 'l', 'a':
 		return netrcAbove.Match(line)
 	}
@@ -394,7 +441,7 @@ func AnnouncesSecret(line []byte) bool {
 
 // KeepsAnnouncement reports whether the line may stand between such a line and
 // the value.
-func KeepsAnnouncement(line []byte) bool { return typeField.Match(line) }
+func KeepsAnnouncement(line []byte) bool { return typeField.Match(line) || azureField.Match(line) }
 
 // NetrcPassword returns the extent of the value in "password VALUE".
 func NetrcPassword(line []byte) (start, end int) {
