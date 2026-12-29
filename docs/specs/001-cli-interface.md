@@ -1,7 +1,7 @@
 # 001 — CLI Interface
 
 - **Status:** draft
-- **Last updated:** 2026-12-26
+- **Last updated:** 2026-12-29
 
 ## Summary
 
@@ -14,6 +14,8 @@ Defines the command-line interface contract: commands, flags, input/output handl
 ```
 mask-pipe [flags] [subcommand [flags]]
 ```
+
+Flags work in front of a subcommand and behind it. An unknown flag, or an argument that a subcommand does not take, is an error (exit `2`): `mask-pipe doctor --confg x` must not report that all is well.
 
 When invoked with no subcommand, mask-pipe operates in **filter mode**: it reads from stdin, applies the configured patterns, and writes the masked output to stdout.
 

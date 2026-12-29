@@ -421,3 +421,21 @@ func TestLinesAfterEncodedKeyOnOneLineAreShown(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestSettingsAfterACutKeyAreShown(t *testing.T) {
+	rng := newRand()
+	e := New(defaults())
+	key := "-----BEGIN RSA PRIVATE KEY-----\n" + b64(rng, 64) + "\n"
+	for _, line := range []string{"status=ok", "user=jo", "exitcode=0", "a=b=c", "message=somethinghappenedtoday"} {
+		for _, between := range []string{"", "2026-12-20 INFO next line\n"} {
+			if got := redact(t, e, key+between+line+"\n"); got != label+"\n"+between+line+"\n" {
+				t.Errorf("%q after a key that was cut: %q", line, got)
+			}
+		}
+	}
+	for _, line := range []string{"k=" + b64(rng, 20) + "aB3", "aB3dE=3D", "aB3dEf7=", b64(rng, 32)} {
+		if got := redact(t, e, key+line+"\n"); strings.Contains(got, line) {
+			t.Errorf("%q may belong to the key: %q", line, got)
+		}
+	}
+}

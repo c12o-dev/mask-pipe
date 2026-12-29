@@ -607,6 +607,8 @@ new_password: <<kingfisher!>>
 | password | <<kingfisher>> |
 Server=db;UID=sa;PWD=<<kingfisher>>;Encrypt=yes
 Driver={x};UID=sa;PWD=<<{an:12}>>;Encrypt=yes
+https://api.telegram.org/bot<<{d:10}:AA{url:33}>>/sendMessage
+GET /bot<<{d:10}%3AAA{url:33}>>/getMe 200
 # xml_secret
 <add key="Password" value="<<{an:15}7>>"/>
 <add key="Password" value="<<changeme>>"/>

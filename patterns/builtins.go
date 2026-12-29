@@ -222,12 +222,13 @@ var Builtins = []Rule{
 		Source:      "https://discord.com/developers/docs/resources/webhook", Verified: checked,
 	},
 	{
-		ID: "telegram_token", Name: "Telegram bot token", Keywords: []string{":AA"},
-		Regex: re(`[0-9]{8,10}:AA[A-Za-z0-9_-]{33}`),
+		ID: "telegram_token", Name: "Telegram bot token", Keywords: []string{":AA", "%3AAA"},
+		Regex: re(`(?:bot)?([0-9]{8,10}(?::|%3[Aa])AA[A-Za-z0-9_-]{33})`), Group: 1,
 		Examples: []string{
 			"TELEGRAM=<<{d:10}:AA{url:33}>>", `"bot": "<<{d:9}:AA{url:33}>>"`, "using <<{d:10}:AA{url:33}>> now", "bot: <<{d:10}:AA{url:33}>>", "('<<{d:10}:AA{url:33}>>')",
+			"https://api.telegram.org/bot<<{d:10}:AA{url:33}>>/sendMessage", "GET /bot<<{d:10}%3AAA{url:33}>>/getMe 200",
 		},
-		NonExamples: []string{"12:AA", "00:AA:BB:CC:DD:EE", "{d:10}:AAA", "a:AA{url:33}", "{d:3}:AA{url:33}"},
+		NonExamples: []string{"12:AA", "00:AA:BB:CC:DD:EE", "{d:10}:AAA", "a:AA{url:33}", "{d:3}:AA{url:33}", "robot{d:10}:AA{url:33}"},
 		Source:      "https://core.telegram.org/bots/api#authorizing-your-bot", Verified: checked,
 	},
 	prefixed("sendgrid_key", "SendGrid key", `SG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{30,}`, "SG.{url:22}.{url:43}", "https://www.twilio.com/docs/sendgrid/ui/account-and-settings/api-keys", "SG."),

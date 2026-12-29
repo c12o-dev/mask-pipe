@@ -1,7 +1,7 @@
 # 005 — Redaction Engine
 
 - **Status:** draft
-- **Last updated:** 2026-12-27
+- **Last updated:** 2026-12-29
 
 ## Summary
 
@@ -62,6 +62,9 @@ in 44 ways and requires a test to notice each one.
   runs of 40 or more base64 characters, and runs in the place where the
   previous line had its material. A run in another place is replaced to be safe;
   its line still counts as an ordinary one.
+- A setting such as `status=ok` is an ordinary line, because base64 has nothing
+  behind a `=`. It counts as key material if it has 40 or more characters, or a
+  part of 8 or more with capitals, small letters and digits.
 - A line shorter than the others ends the body of the key. After it, a run of
   fewer than 40 characters may be shown, and a longer one is taken for the key
   again wherever it stands.
