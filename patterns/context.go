@@ -51,11 +51,7 @@ func classify(name []byte, env bool) strength {
 	case s == "PASS" && !env:
 		return harmless // "--- PASS: TestName"
 	}
-	n := strings.ReplaceAll(strings.ToLower(string(name)), "-", "_")
-	n = strings.TrimRight(n, "0123456789")
-	if i := strings.LastIndexByte(n, '_'); i > 0 && nameSuffixes[n[i+1:]] {
-		n = n[:i]
-	}
+	n := withoutSuffix(name)
 	if n == "pass" || strings.HasSuffix(n, "_pass") || strings.HasSuffix(n, ".pass") || strings.HasSuffix(n, "dbpass") {
 		return strong
 	}
@@ -85,6 +81,17 @@ func classify(name []byte, env bool) strength {
 		}
 	}
 	return harmless
+}
+
+// withoutSuffix returns the name in small letters without what may follow the
+// sensitive word.
+func withoutSuffix(name []byte) string {
+	n := strings.ReplaceAll(strings.ToLower(string(name)), "-", "_")
+	n = strings.TrimRight(n, "0123456789")
+	if i := strings.LastIndexByte(n, '_'); i > 0 && nameSuffixes[n[i+1:]] {
+		n = n[:i]
+	}
+	return n
 }
 
 func isNameChar(c byte) bool {
@@ -247,7 +254,7 @@ func (s *namedScan) value(start, end, v int, assign bool) int {
 	if v >= len(line) {
 		return 0
 	}
-	name := bytes.TrimLeft(line[start:end], "-.")
+	name := s.name(start, end)
 	env := assign && envName.Match(name)
 	if classify(name, env) == harmless {
 		return 0
@@ -274,13 +281,24 @@ func (s *namedScan) value(start, end, v int, assign bool) int {
 
 var arrow = regexp.MustCompile(`^\\?["']?\s*->\s*`)
 
-func (s *namedScan) try(start, end, from, to int, quoted, env bool) int {
+// name returns the name at line[start:end]. PWD is the shell's directory, but
+// within a connection string (UID=sa;PWD=...) it is a password.
+func (s *namedScan) name(start, end int) []byte {
 	name := bytes.TrimLeft(s.line[start:end], "-.")
+	if string(name) == "PWD" && at(s.line, start-1) == ';' {
+		return []byte("pwd")
+	}
+	return name
+}
+
+func (s *namedScan) try(start, end, from, to int, quoted, env bool) int {
+	name := s.name(start, end)
 	k := classify(name, env)
 	if k == harmless || to <= from {
 		return 0
 	}
-	if s.rejects < maxRejects && !plausible(s.line[from:to], k, quoted, env) {
+	if s.rejects < maxRejects && !plausible(s.line[from:to], k, quoted, env) &&
+		!(k == strong && s.wordPassword(name, end, from, to, quoted)) {
 		s.rejects += 1 + (to-from)/1024
 		return 0
 	}

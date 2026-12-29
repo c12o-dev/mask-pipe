@@ -22,6 +22,14 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
   and `<input type="password" value="…">`. Many configuration files of .NET and
   Java look like this. The new pattern is `xml_secret`.
 
+### Changed
+
+- After `password`, `passwd` or `pwd`, a value that is a plain word is hidden as
+  well, as in `password: changeme` or `Pwd=swordfish;`. Before, such words were
+  shown unless they stood in `NAME=value` in capitals. States and types such as
+  `invalid` or `string` stay visible. If a harmless word disappears, add it
+  as an `[[allowlist]]` entry in the config.
+
 ### Fixed
 
 - When the first line of a private key stood on the same line as its BEGIN

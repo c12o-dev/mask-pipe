@@ -1,7 +1,7 @@
 # 002 — Built-in Pattern Library
 
 - **Status:** draft
-- **Last updated:** 2026-12-28
+- **Last updated:** 2026-12-29
 
 ## Summary
 
@@ -13,6 +13,8 @@ Defines the built-in regex patterns shipped with mask-pipe, the precision requir
 
 mask-pipe's reputation depends on not destroying normal output. A false positive (masking a non-secret string) is worse than a false negative (missing a real secret). Built-in patterns MUST target **precision ≥99% on realistic input**.
 
+Passwords are the one exception to the preference, see below.
+
 Patterns that cannot meet this bar belong behind an opt-in flag or in a separate "strict" pattern pack, not in the default set.
 
 ### The pattern set
@@ -21,6 +23,8 @@ Patterns that cannot meet this bar belong behind an opt-in flag or in a separate
 
 1. **Formats** with a fixed, distinctive prefix, such as `ghp_`. Virtually free of false positives.
 2. **Context**: a value is a secret because of what stands next to it, as in `DB_PASSWORD=…`, `Authorization: …`, `ALTER USER app PASSWORD '…'`, `<add key="Password" value="…"/>` or `scheme://user:…@`. The value must also look like one: placeholders, paths, identifiers and code are left alone. A string in an SQL statement about a user is taken for a password even if it is a word; only placeholders, parameters and paths are left alone there. "password" is taken more seriously than "token" or "secret", which are ordinary words in programs. Being short does not save a value after "password" that passes these checks: 6 characters with a digit or a symbol such as `$` are enough, 4 are if they are all digits or stand in `NAME=value` (name in capitals, no spaces). Small letters alone could be a word and count from 16.
+
+   **Exception for passwords.** After a name that ends in `password`, `passwd` or `pwd`, and after no other name, a plain word of 4 or more letters is redacted too, as in `password: changeme`, `Pwd=swordfish;`, `password: correct-horse-battery-staple` or `<add key="Password" value="changeme"/>`. People do use such passwords, so here hiding a harmless word is accepted over showing a password. What programs themselves put there stays visible: states and types such as `invalid`, `required` or `string`, identifiers, the names of the field, and words that begin a sentence, as in `password: must be longer`. The list is in `patterns/word_password.go`; it cannot be complete.
 3. **Known values** from `--secret-env`. Exact, for whatever the other two cannot know.
 
 Pattern IDs are stable: config files refer to them.

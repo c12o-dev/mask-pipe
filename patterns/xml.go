@@ -37,6 +37,7 @@ func scanXML(line []byte, emit func(int, int)) (open int) {
 		}
 		element := line[tag:i]
 		kind, named := harmless, 0 // what the attributes so far say, and where
+		var label []byte           // the name that made it so
 		control := false
 	attributes:
 		for {
@@ -56,7 +57,7 @@ func scanXML(line []byte, emit func(int, int)) (open int) {
 				}
 				start, end, closed := xmlText(line, i)
 				v := bytes.TrimRight(line[start:end], " \t")
-				if !bytes.ContainsAny(v, " \t") && xmlSecret(v, kind) {
+				if !bytes.ContainsAny(v, " \t") && xmlSecret(v, label, kind) {
 					emit(start, start+len(v))
 				}
 				if !closed {
@@ -82,19 +83,19 @@ func scanXML(line []byte, emit func(int, int)) (open int) {
 			switch value := line[v:end]; string(bytes.ToLower(name)) {
 			case "name", "key":
 				if k := classify(value, false); k > kind && !control {
-					kind, named = k, i
+					kind, named, label = k, i, value
 				}
 			case "type":
 				switch string(bytes.ToLower(value)) {
 				case "password":
-					kind, named = strong, i
+					kind, named, label = strong, i, value
 				case "submit", "button", "reset", "checkbox", "radio":
 					if bytes.EqualFold(element, []byte("input")) {
 						kind, control = harmless, true // the value is a caption or a choice
 					}
 				}
 			case "value":
-				if !jsx && xmlSecret(value, kind) {
+				if !jsx && xmlSecret(value, label, kind) {
 					emit(v, end)
 				}
 			}
@@ -154,14 +155,14 @@ func xmlText(line []byte, i int) (start, end int, closed bool) {
 	return i, i + n, true
 }
 
-func xmlSecret(v []byte, k strength) bool {
+func xmlSecret(v, label []byte, k strength) bool {
 	if k == harmless || len(v) == 0 || xmlNotSecret.Match(v) {
 		return false
 	}
 	if bytes.ContainsFunc(v, func(r rune) bool { return r >= 0x80 }) {
 		return false // text in another language, which may contain digits
 	}
-	return plausible(v, k, true, false)
+	return plausible(v, k, true, false) || k == strong && isPlainPassword(label, v)
 }
 
 func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }

@@ -18,6 +18,8 @@ func TestPausesNeverRevealAnXMLValueWithoutDigits(t *testing.T) {
 		`<input type=password value=<<{al:20}xYz>> name=p>`,
 		`<entry key="password"><<{al:20}xYz>></entry>`,
 		`<entry key="password"><![CDATA[<<{al:20}xYz>>]]></entry>`,
+		`<add key="Password" value="<<kingfisher>>"/>`,
+		`<entry key="password"><<kingfisher>></entry>`,
 		`<add key="Password"` + "\x1b[32m" + ` value="<<{al:20}xYz>>"/>`,
 	} {
 		for range 10 {
