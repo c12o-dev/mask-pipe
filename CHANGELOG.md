@@ -56,6 +56,9 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 - A Telegram bot token was shown in the URLs of the Bot API,
   `https://api.telegram.org/bot…/`.
 - `{"password":12345678}` became invalid JSON, because the label had no quotes.
+- Tokens such as `glpat-…` and JSON Web Tokens were shown in a URL inside another
+  URL, where `%253D` instead of `%3D` stands in front of them. Access logs of
+  sign-in redirects look like this.
 - The end of a Sentry token was shown when a URL or JSON wrote its `+`, `/` or
   `=` as `%2B`, `\/` or `\u003d`, and the end of a Shopify token when it was
   longer than 32 characters.

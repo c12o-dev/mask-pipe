@@ -190,7 +190,7 @@ func isHex(c byte) bool {
 
 // startsWord reports whether a token may begin at line[i]. Text such as \n,
 // %3D, \u003d or an escaped colour code ends in a letter or digit without
-// being part of the word that follows.
+// being part of the word that follows. A URL inside a URL has %253D instead.
 func startsWord(line []byte, at []int, i int) bool {
 	if i == 0 || !isWord(line[i-1]) {
 		return true
@@ -203,7 +203,11 @@ func startsWord(line []byte, at []int, i int) bool {
 		return true
 	}
 	if i >= 3 && isHex(c) && isHex(line[i-2]) {
-		if line[i-3] == '%' || i >= 4 && line[i-4] == '\\' && line[i-3] == 'x' {
+		percent := i - 3
+		for percent >= 2 && line[percent] == '5' && line[percent-1] == '2' {
+			percent -= 2
+		}
+		if line[percent] == '%' || i >= 4 && line[i-4] == '\\' && line[i-3] == 'x' {
 			return true
 		}
 		if i >= 6 && line[i-6] == '\\' && line[i-5] == 'u' {
