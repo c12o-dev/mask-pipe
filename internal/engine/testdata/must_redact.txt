@@ -607,3 +607,26 @@ new_password: <<kingfisher!>>
 | password | <<kingfisher>> |
 Server=db;UID=sa;PWD=<<kingfisher>>;Encrypt=yes
 Driver={x};UID=sa;PWD=<<{an:12}>>;Encrypt=yes
+# xml_secret
+<add key="Password" value="<<{an:15}7>>"/>
+<add key="Password" value="<<changeme>>"/>
+<entry key="db.password"><<letmein>></entry>
+<input type="password" name="p" value="<<kingfisher>>">
+    <property name="password" value="<<{an:15}7>>" />
+<property name="hibernate.connection.password"><<{an:15}7>></property>
+<entry key="db.password"><<{an:15}7>></entry>
+<param name="api_key"><<{an:31}7>></param>
+<meta-data android:name="com.example.API_KEY" android:value="<<{an:31}7>>"/>
+<property name="password" value="<<{an:8}&#034;{an:7}7>>"/>
+<button type="submit" name="reset_token" value="<<{an:15}7>>">
+<input type="password" name="p" value="<<{an:15}7>>">
+<input type=password name=p value=<<{an:15}7>>>
+<option name='DB_PASS' value='<<{an:14}7!>>'/>
+{"config":"<add key=\"ClientSecret\" value=\"<<{an:31}7>>\"/>"}
+<property name="password"><![CDATA[<<{an:8}<{an:8}7>>]]></property>
+<add key="LogLevel" value="debug"/><add key="Password" value="<<{an:4} {an:8}7>>"/>
+<beans:property name = "password" value = "<<{an:15}7>>"/>
+<entry key="password"><<{an:15}7>>
+<parameter name="password" encrypted="false" value="<<{an:4}>{an:11}7>>">
+<entry key="password"> <<{an:15}7>> </entry>
+<property name="password" value="<<{cipher}{hex:31}7>>"/>
