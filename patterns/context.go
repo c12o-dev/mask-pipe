@@ -26,7 +26,7 @@ var (
 	strongNames = []string{"password", "passwd", "passphrase", "passcode", "passwords", "pwd"}
 	weakNames   = []string{
 		"secret", "token", "credential", "credentials", "xamzsignature",
-		"accesskey", "apikey", "privatekey", "encryptionkey", "signingkey", "secretkey", "accountkey", "masterkey", "authkey",
+		"accesskey", "apikey", "privatekey", "encryptionkey", "signingkey", "secretkey", "accountkey", "masterkey", "authkey", "unsealkey", "recoverykey",
 		"tls.key", // in a Kubernetes Secret
 	}
 	// pluralNames count only in NAME=value form; "tokens: 4096" is a statistic.
@@ -161,7 +161,7 @@ func findNamed(line []byte, emit func(int, int)) {
 			if table {
 				end := s.trimBlanks(i)
 				start := s.nameBefore(end)
-				if v := skipBlanks(line, i+1); start < end {
+				if v := skipBlanks(line, i+1); start < end && !s.twoWords(start, end, v) {
 					next = s.value(start, end, v, false)
 				}
 			}
@@ -225,6 +225,9 @@ func (s *namedScan) separator(i int) int {
 		return 0
 	}
 	v := skipBlanks(line, value)
+	if s.twoWords(start, end, v) {
+		return 0
+	}
 	return s.value(start, end, v, adjacent && v == value && c == '=')
 }
 
@@ -287,12 +290,50 @@ var jsonNumber = regexp.MustCompile(`^(-?[0-9]+(?:\.[0-9]+)?)(?:[\s,}\]]|$)`)
 
 var arrow = regexp.MustCompile(`^\\?["']?\s*->\s*`)
 
-// name returns the name at line[start:end]. PWD is the shell's directory, but
-// within a connection string (UID=sa;PWD=...) it is a password.
+var (
+	keyWord = regexp.MustCompile(`(?i)^key$`)
+	// keyKind is the word in front of "key" in a label written for people. The
+	// number is from "vault operator init", which prints "Unseal Key 1: ...".
+	keyKind     = regexp.MustCompile(`(?i)(?:^|[^\w.\-]|\\[nrt])((?:api|access|secret|private|account|auth|unseal|recovery) )$`)
+	numberedKey = regexp.MustCompile(`(?i)(?:^|[^\w.\-]|\\[nrt])((?:unseal|recovery) key )$`)
+	keyNumber   = regexp.MustCompile(`^[0-9]{1,2}$`)
+	// aboutKey is what people also write behind "API Key:" and the like: a
+	// fingerprint, the name of a key, a kind of key or a shortcut.
+	aboutKey = regexp.MustCompile("(?i)^[\"'`]?(?:sha-?[0-9]+[:/-]|(?:[0-9a-f]{2}:){7}|arn:|alias/|id_(?:rsa|dsa|ecdsa|ed25519)|(?:rsa|dsa|ecdsa|ed25519)[-_/]|(?:ctrl|alt|shift|cmd|option)\\+)")
+)
+
+// twoWords handles a name that ends in line[start:end] and is written with a
+// blank, as in "API Key: ...", and reports whether it is one. The caller goes on
+// behind the separator, so that labels within the value are still seen.
+func (s *namedScan) twoWords(start, end, v int) bool {
+	kind := keyKind
+	switch word := s.line[start:end]; {
+	case keyNumber.Match(word):
+		kind = numberedKey
+	case !bytes.EqualFold(word, []byte("key")):
+		return false
+	}
+	from := max(0, start-16)
+	m := kind.FindSubmatchIndex(s.line[from:start])
+	if m == nil {
+		return false
+	}
+	if !aboutKey.Match(s.line[v:]) {
+		s.value(from+m[2], end, v, false)
+	}
+	return true
+}
+
+// name returns the name at line[start:end], with "_" for a blank. PWD is the
+// shell's directory, but within a connection string (UID=sa;PWD=...) it is a
+// password.
 func (s *namedScan) name(start, end int) []byte {
 	name := bytes.TrimLeft(s.line[start:end], "-.")
 	if string(name) == "PWD" && at(s.line, start-1) == ';' {
 		return []byte("pwd")
+	}
+	if bytes.IndexByte(name, ' ') >= 0 {
+		return bytes.ReplaceAll(name, []byte(" "), []byte("_"))
 	}
 	return name
 }
@@ -306,6 +347,11 @@ func (s *namedScan) try(start, end, from, to int, quoted, env bool) int {
 	if s.rejects < maxRejects && !plausible(s.line[from:to], k, quoted, env) &&
 		!(k == strong && s.wordPassword(name, end, from, to, quoted)) {
 		s.rejects += 1 + (to-from)/1024
+		// A line break in JSON or in a traced string may follow the value.
+		if n := bytes.IndexByte(s.line[from:to], '\\'); n > 0 && !quoted &&
+			strings.IndexByte("nr", at(s.line, from+n+1)) >= 0 && plausible(s.line[from:from+n], k, quoted, env) {
+			s.emit(from, from+n)
+		}
 		return 0
 	}
 	s.emit(from, to)
