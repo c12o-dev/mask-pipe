@@ -159,8 +159,13 @@ var Builtins = []Rule{
 		}),
 	prefixed("github_pat", "GitHub fine-grained token", `github_pat_[A-Za-z0-9_]{80,}`, "github_pat_{an:22}_{an:59}",
 		"https://docs.github.com/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens", "github_pat_"),
-	prefixed("gitlab_token", "GitLab token", `gl(?:pat|rt|dt|cbt|ptt|ft|soat|agent|oas|imt|ffct)-[A-Za-z0-9_.-]{20,}|GR1348941[A-Za-z0-9_-]{20}`, "glpat-{url:20}",
-		"https://docs.gitlab.com/security/tokens/", "glpat-", "glrt-", "gldt-", "glcbt-", "glptt-", "glft-", "glsoat-", "glagent-", "gloas-", "glimt-", "glffct-", "GR1348941"),
+	with(prefixed("gitlab_token", "GitLab token", `gl(?:pat|rtr?|jsrt|dt|cbt|ptt|ft|wt|soat|agent|oas|imt|ffct|hcat)-[A-Za-z0-9_.-]{20,}|GR1348941[A-Za-z0-9_-]{20}`, "glpat-{url:20}",
+		"https://docs.gitlab.com/security/tokens/", "glpat-", "glrt-", "gldt-", "glcbt-", "glptt-", "glft-", "glsoat-", "glagent-", "gloas-", "glimt-", "glffct-", "GR1348941",
+		"glrtr-", "gljsrt-", "glwt-", "glhcat-"),
+		func(r *Rule) {
+			r.Verified = "2026-12-29"
+			r.Examples = append(r.Examples, "runner <<glrtr-{url:60}.01.{lan:9}>> online", "using <<glwt-{url:20}>> now", "using <<glhcat-{url:20}>> now", "using <<gljsrt-eyJ{url:33}.eyJ{url:120}.{url:43}>> now")
+		}),
 	prefixed("npm_token", "npm token", `npm_[A-Za-z0-9]{36}`, "npm_{an:36}", "https://docs.npmjs.com/about-access-tokens", "npm_"),
 	prefixed("pypi_token", "PyPI token", `pypi-[A-Za-z0-9_-]{50,}`, "pypi-AgEIcHlwaS5vcmc{url:150}", "https://pypi.org/help/#apitoken", "pypi-"),
 	prefixed("rubygems_key", "RubyGems key", `rubygems_[a-f0-9]{48}`, "rubygems_{hex:48}", "https://guides.rubygems.org/api-key-scopes/", "rubygems_"),
@@ -174,7 +179,13 @@ var Builtins = []Rule{
 			r.Examples = append(r.Examples, "STRIPE_WEBHOOK_SECRET=<<whsec_{an:32}>>", "STRIPE=<<rk_live_{an:24}>>")
 			r.NonExamples = append(r.NonExamples, "disk_test_{an:24}")
 		}),
-	prefixed("shopify_token", "Shopify token", `shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}`, "shpat_{hex:32}", "https://shopify.dev/docs/apps/build/authentication-authorization", "shpat_", "shpca_", "shppa_", "shpss_"),
+	with(prefixed("shopify_token", "Shopify token", `shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32,}|shp(?:rt|sb|tka|ua)_[A-Za-z0-9]{32,}`, "shpat_{hex:32}", "https://github.com/Shopify/cli/blob/main/packages/app/src/cli/services/app-security-engine/rules/secret-rules.ts", "shpat_", "shpca_", "shppa_", "shpss_",
+		"shprt_", "shpsb_", "shptka_", "shpua_"),
+		func(r *Rule) {
+			r.Verified = "2026-12-29"
+			r.Examples = append(r.Examples, "using <<shprt_{an:32}>> now", "using <<shpsb_{an:32}>> now", "using <<shptka_{an:32}>> now", "using <<shpua_{an:32}>> now", "using <<shpat_{hex:48}>> now")
+			r.NonExamples = append(r.NonExamples, "shptka_theme_access_password_from_the_environment")
+		}),
 	prefixed("square_token", "Square token", `sq0(?:atp|csp)-[A-Za-z0-9_-]{22,60}`, "sq0atp-{url:22}", betterleaks, "sq0atp-", "sq0csp-"),
 
 	// --- AI services ---
@@ -261,7 +272,14 @@ var Builtins = []Rule{
 	prefixed("age_secret_key", "age secret key", `AGE-SECRET-KEY-(?:PQ-)?1[A-Z0-9]{58,}`, "AGE-SECRET-KEY-1{AN:58}", "https://age-encryption.org/v1", "AGE-SECRET-KEY-"),
 	prefixed("tailscale_key", "Tailscale key", `tskey-(?:[a-z]+-)?k?[A-Za-z0-9]{8,24}-[A-Za-z0-9]{20,40}`, "tskey-auth-k{an:9}CNTRL-{an:32}", "https://tailscale.com/kb/1085/auth-keys", "tskey-"),
 	prefixed("grafana_token", "Grafana token", `glsa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}|glc_[A-Za-z0-9+/]{40,}={0,2}`, "glsa_{an:32}_{hex:8}", "https://grafana.com/docs/grafana/latest/administration/service-accounts/", "glsa_", "glc_"),
-	prefixed("sentry_token", "Sentry token", `sntry[su]_[A-Za-z0-9+/=_]{40,}`, "sntryu_{hex:64}", "https://docs.sentry.io/account/auth-tokens/", "sntrys_", "sntryu_"),
+	with(prefixed("sentry_token", "Sentry token", `sntry[csmu]_(?:[A-Za-z0-9+/=_]|%(?:25)?(?:2[BbFf]|3[Dd])|\\/|\\u00(?:2[BbFf]|3[Dd])){40,}|sntry[ai]_[a-f0-9]{64,}|sntryh_[A-Za-z0-9_-]{43,}`, "sntryu_{hex:64}", "https://docs.sentry.io/security-legal-pii/security/token-formats/", "sntrys_", "sntryu_",
+		"sntrym_", "sntryc_", "sntryh_", "sntrya_", "sntryi_"),
+		func(r *Rule) {
+			r.Verified = "2026-12-29"
+			r.Examples = append(r.Examples, "using <<sntrym_{b64:120}==_{b64:43}>> now", "using <<sntryc_{b64:60}=_{b64:43}>> now", "using <<sntryh_{url:43}>> now", "using <<sntrya_{hex:64}>> now", "using <<sntryi_{hex:64}>> now",
+				"/setup?code=<<sntryc_{b58:20}%2F{b58:60}%3D_{b58:42}%2B>>&s=1", "next=%2Fx%3Ft%3D<<sntrys_{b58:20}%252B{b58:60}%253D_{b58:43}>>%26s%3D1", `"/x?t=<<sntrys_{b58:20}\/{b58:60}\u003d_{b58:42}\u002B>>"`)
+			r.NonExamples = append(r.NonExamples, "sntrya_replace_with_your_token_from_the_settings_page_of_your_account")
+		}),
 	prefixed("newrelic_key", "New Relic key", `NRAK-[A-Z0-9]{27}|NRII-[A-Za-z0-9_-]{32}`, "NRAK-{AN:27}", "https://docs.newrelic.com/docs/apis/intro-apis/new-relic-api-keys/", "NRAK-", "NRII-"),
 	prefixed("dynatrace_token", "Dynatrace token", `dt0[a-z][0-9]{2}\.[A-Z0-9a-z]{24}\.[A-Z0-9a-z]{64}`, "dt0c01.{AN:24}.{AN:64}", "https://docs.dynatrace.com/docs/manage/identity-access-management/access-tokens-and-oauth-clients/access-tokens", "dt0c01.", "dt0s"),
 	prefixed("posthog_key", "PostHog personal key", `phx_[A-Za-z0-9_-]{41,49}`, "phx_{an:43}", betterleaks, "phx_"),

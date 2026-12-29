@@ -29,6 +29,9 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
   (`pgpass_password`) and private JSON Web Keys (`jwk_private_key`).
 - Passwords in a `.netrc` with one entry per line, sensitive values in
   `terraform output -json`, and `tls.key` in a Kubernetes Secret.
+- More kinds of tokens from GitLab (`glrtr-`, `gljsrt-`, `glwt-`, `glhcat-`),
+  Shopify (`shpua_`, `shprt_`, `shptka_`, `shpsb_`) and Sentry (`sntrym_`,
+  `sntryc_`, `sntryh_`, and `sntrya_` and `sntryi_`, which Sentry has reserved).
 
 ### Changed
 
@@ -53,6 +56,9 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 - A Telegram bot token was shown in the URLs of the Bot API,
   `https://api.telegram.org/bot…/`.
 - `{"password":12345678}` became invalid JSON, because the label had no quotes.
+- The end of a Sentry token was shown when a URL or JSON wrote its `+`, `/` or
+  `=` as `%2B`, `\/` or `\u003d`, and the end of a Shopify token when it was
+  longer than 32 characters.
 - A long line that repeated a word such as `password` could take seconds when the
   input paused.
 - `mask-pipe doctor --config <path>` ignored the flag and reported on the default
