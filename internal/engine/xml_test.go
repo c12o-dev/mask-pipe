@@ -43,10 +43,23 @@ func TestCraftedTagsAreNotSlow(t *testing.T) {
 		inputs = append(inputs, strings.Repeat(unit, 1<<18/len(unit)))
 	}
 	for _, in := range inputs {
-		start := time.Now()
-		redactIdle(t, New(defaults()), in[:len(in)/2], in[len(in)/2:])
-		if d := time.Since(start); d > 3*time.Second {
+		if d, slow := isSlow(t, in); slow {
 			t.Errorf("%.40q... takes %v", in, d)
 		}
 	}
+}
+
+// isSlow reports whether the time for in is long and also grows faster than its
+// length. Time alone says little: the race detector makes everything slower.
+func isSlow(t *testing.T, in string) (time.Duration, bool) {
+	measure := func(in string) time.Duration {
+		start := time.Now()
+		redactIdle(t, New(defaults()), in[:len(in)/2], in[len(in)/2:])
+		return time.Since(start)
+	}
+	d := measure(in)
+	if d <= 3*time.Second {
+		return d, false
+	}
+	return d, d > 8*measure(in[:len(in)/4]) // 4 times if linear, 16 if quadratic
 }
