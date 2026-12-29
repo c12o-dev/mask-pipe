@@ -39,9 +39,19 @@ func scanXML(line []byte, emit func(int, int)) (open int) {
 		kind, named := harmless, 0 // what the attributes so far say, and where
 		var label []byte           // the name that made it so
 		control := false
+		var found [][2]int // shown after all if type="submit" follows
+		done := func() {
+			for _, f := range found {
+				if !control {
+					emit(f[0], f[1])
+				}
+			}
+			found = nil
+		}
 	attributes:
 		for {
 			if i >= len(line) {
+				done()
 				if kind != harmless {
 					return named
 				}
@@ -49,8 +59,10 @@ func scanXML(line []byte, emit func(int, int)) (open int) {
 			}
 			switch c := line[i]; {
 			case c == '<':
+				done()
 				break attributes // that was not a tag
 			case c == '>':
+				done()
 				i++
 				if kind == harmless || !xmlHolders.Match(element) || line[i-2] == '/' {
 					break attributes
@@ -89,14 +101,14 @@ func scanXML(line []byte, emit func(int, int)) (open int) {
 				switch string(bytes.ToLower(value)) {
 				case "password":
 					kind, named, label = strong, i, value
-				case "submit", "button", "reset", "checkbox", "radio":
+				case "submit", "button", "reset", "image", "checkbox", "radio":
 					if bytes.EqualFold(element, []byte("input")) {
 						kind, control = harmless, true // the value is a caption or a choice
 					}
 				}
 			case "value":
 				if !jsx && xmlSecret(value, label, kind) {
-					emit(v, end)
+					found = append(found, [2]int{v, end})
 				}
 			}
 		}

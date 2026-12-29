@@ -431,6 +431,7 @@ var Builtins = []Rule{
 			`<input type="submit" name="reset_password" value="Reset password #1">`, `<input name="show_password" type="checkbox" value="option_1">`,
 			`<property name="tokenFactory" value="com.example.TokenFactory2"/>`, `<property name="token" value="4096"/>`,
 			`<property name="password" value="required"/>`, `<property name="passphrase" value="kingfisher"/>`, `<label name="password">Kennwort</label>`,
+			`<input name="reset_password" value="Continue #1" type="submit">`, `<input type="image" name="forgot_password" value="Continue">`,
 		},
 		Source: "https://learn.microsoft.com/dotnet/framework/configure-apps/file-schema/appsettings/, https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-properties-detailed.html", Verified: "2026-12-28",
 	},
