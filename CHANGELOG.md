@@ -21,6 +21,14 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
   `<add key="Password" value="…"/>`, `<property name="password">…</property>`
   and `<input type="password" value="…">`. Many configuration files of .NET and
   Java look like this. The new pattern is `xml_secret`.
+- Seven more patterns: Discord bot tokens (`discord_token`), passwords with a
+  Japanese label such as `初期パスワード：…` (`japanese_password`), `mysql -p…`,
+  `sshpass -p` and `ssh-keygen -N` (`command_password`), `requirepass …`, a name
+  and a value with a tab between them and `the password is …`
+  (`spaced_secret`), Laravel's `APP_KEY` (`laravel_key`), `.pgpass`
+  (`pgpass_password`) and private JSON Web Keys (`jwk_private_key`).
+- Passwords in a `.netrc` with one entry per line, sensitive values in
+  `terraform output -json`, and `tls.key` in a Kubernetes Secret.
 
 ### Changed
 
@@ -45,6 +53,8 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 - A Telegram bot token was shown in the URLs of the Bot API,
   `https://api.telegram.org/bot…/`.
 - `{"password":12345678}` became invalid JSON, because the label had no quotes.
+- A long line that repeated a word such as `password` could take seconds when the
+  input paused.
 - `mask-pipe doctor --config <path>` ignored the flag and reported on the default
   configuration. Flags now also work behind `doctor`, `list-patterns` and
   `version`, and unknown flags and arguments there are reported.

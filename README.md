@@ -70,7 +70,7 @@ mask-pipe list-patterns
 
 ## What It Redacts
 
-86 built-in patterns in three layers:
+93 built-in patterns in three layers:
 
 | Layer | Examples |
 |---|---|
@@ -142,7 +142,7 @@ mklogs() { mask-pipe run -- kubectl logs "$@"; }
 | **What it protects** | Terminal output | Git repos & logs | Files & commits | CI logs |
 | **When it runs** | Real-time (pipe) | Post-hoc scan | Pre-commit hook | CI runtime |
 | **Works locally** | Yes | Yes | Yes | No (CI only) |
-| **Built-in patterns** | 86 | 800+ | 30+ | Manual only |
+| **Built-in patterns** | 93 | 800+ | 30+ | Manual only |
 | **Designed for** | Screen sharing, logs, AI tools | Secret discovery | Commit prevention | CI log redaction |
 
 These tools are **complementary, not competing.** A solid setup uses all of them.
