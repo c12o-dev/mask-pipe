@@ -492,16 +492,17 @@ var Builtins = []Rule{
 		Source: "https://dev.mysql.com/doc/refman/8.4/en/password-security-user.html", Verified: "2026-12-29",
 	},
 	{
-		ID: "spaced_secret", Name: "Password after its name and a blank", MidWord: true, Keywords: []string{"pass", "masterauth", "pwd", "secret", "token", "key", "credential"},
+		ID: "spaced_secret", Name: "Password after its name and a blank", MidWord: true, Keywords: []string{"pass", "masterauth", "pwd", "secret", "token", "key", "credential", "securestring"},
 		Find: findSpaced, Hold: holdSpaced,
 		Examples: []string{
 			"requirepass <<{an:12}>>", "masterauth <<{an:12}>>", `CONFIG SET requirepass "<<{an:12}>>"`, "redis-server --requirepass <<{an:12}>> --port 6379", "requirepass <<kingfisher>>",
 			"DB_PASSWORD\t<<{an:11}7>>", "user\tjo\tpassword\t<<{an:11}7>>\tport\t1", "api_key\t<<{an:31}7>>", "password\t<<kingfisher>>",
-			"The password is <<{an:11}7>>", "Your new password is: <<{an:11}7>>.", "password was set to '<<{an:11}7>>'", "[Note] A temporary password is generated for root@localhost: <<{an:4}!{an:7}>>",
+			"The password is <<{an:11}7>>", "Your new password is: <<{an:11}7>>.", "password was set to '<<{an:11}7>>'", "password    <<aB3c{an:8}>>", "  api_key      <<aB3c{an:28}>>", " password | <<aB3c{an:8}>>", "PARAMETER\tarn:aws:ssm:us-east-1:123456789012:parameter/x\ttext\t/x\tSecureString\t<<{an:12}>>\t1", "db_password   | <<aB3c{an:16}>>", "token    <<{hex:40}>>", "secret_key    <<{al:4}/aB3{an:32}Gz1x>>", "[Note] A temporary password is generated for root@localhost: <<{an:4}!{an:7}>>",
 		},
 		NonExamples: []string{
 			"requirepass", "# requirepass foobared", "the requirepass option is set", "requirepass is not set", "requirepass $REDIS_PASS", "ok  \texample.com/app/password\t0.412s", "DB_PASSWORD\t2026-12-26T10:00:00Z", "password\t24 bytes", "token\t1024", "id\tpassword\temail",
 			"user\tpassword\temail\tcreated", "password\tstring", "The password is required", "the password is 8 characters", "password is base64-encoded", "password is SHA256", "password is case-sensitive now", "the password is incorrect", "key\tvalue12345", "password is 12-character", "parse_token\tsrc/lexer2.go\t1", "Secret\tdefault/db-creds-7f9c6\tsynced", "the password is 2FA-protected",
+			"password    required", "Password    [32]byte", "rotate-token    ip-10-0-1-23.ec2.internal", "sync-secret    gke-prod-pool-1-7f9c6d5b-x2kq", "db-password    sha256:9f8a7b6c5d4e", "user-password    Terminated:137", "reset-password    v1.24.0-rc1", "password     required,min=8", "Token    JWT-RS256", "secret-key    RSA2048withSHA256", "private-key    ./keys/Prod1Key.pem", "\tPassword    *uint16", "Token  [32]byte", "Password  uint64", "password    kingfisher", "token  text", "  --password    string2", " password | character varying(255)", "id | password", "password | email", "token        2h45m", "secret  default/db-creds-7f9c6", "password_hash | {an:20}7", "password    8 characters", "- password    {an:11}7 x",
 		},
 		Source: "https://redis.io/docs/latest/operate/oss_and_stack/management/security/", Verified: "2026-12-29",
 	},
@@ -533,7 +534,7 @@ var Builtins = []Rule{
 	},
 	{
 		ID: NamedSecretID, Name: "Value labelled as a password, secret, token or key", Context: true,
-		Keywords: []string{"pass", "pwd", "secret", "token", "key", "credential", "x-amz-signature", "cookie", "authorization", `"sensitive`}, Find: findNamed, MidWord: true,
+		Keywords: []string{"pass", "pwd", "secret", "token", "key", "credential", "x-amz-signature", "cookie", "authorization", `"sensitive`, "securestring", "vault.azure.net/secrets/"}, Find: findNamed, MidWord: true,
 		Examples: []string{
 			"DB_PASSWORD=<<{an:20}>>", "      POSTGRES_PASSWORD: <<{an:19}7>>", `  password: <<{an:31}7>>`, `"api_key": "<<{an:31}7>>"`, `REDIS_PASSWORD="<<{an:3}7 {an:9}>>"`,
 			`"Env": ["POSTGRES_PASSWORD=<<{an:12}>>", "PATH=/bin"]`, "mysqldump --password=<<{an:11}7>> db", "tool --api-token <<{an:19}7>> run", "Server=x;Password=<<{an:11}7>>;Database=y",
@@ -545,6 +546,8 @@ var Builtins = []Rule{
 			"DB_PASSWORD=<<(aB3{an:6})>>", "DB_PASSWORD=<</aB3/{an:5}>>", "DB_PASSWORD=<<correct horse battery staple>>", "password=<<abcDEF12&ghi{an:5}>>", "<password><<{an:11}7>></password>",
 			`["--password","<<{an:11}7>>"]`, `{"name":"DB_PASSWORD","value":"<<{an:14}>>"}`, "map[X-Api-Key:[<<{an:19}7>>]]", "DB_PASSWORD=<<{an:14}>> ./run.sh now",
 			"  tls.key: <<TUlJ{an:36}7>>", `{"db":{"sensitive":true,"type":"string","value":"<<{an:12}>>"}}`, "redis-server --requirepass=<<{an:12}7>>",
+			`    "SecretString": "<<{an:31}7>>",`, "SecretString: <<{an:15}7>>", "SecretString: <<{an:7} {an:7}, {an:6}>>", `{"Name":"/prod/db","Type":"SecureString","Value":"<<{an:12}>>","Version":1}`,
+			`{"id":"https://v.vault.azure.net/secrets/ab/{hex:32}","name":"ab","tags":null,"value":"<<{an:12}>>"}`,
 			"password: <<abcdefghij>>", "password=<<changeme>>", "password = <<Sunshine>>", `"password": "<<letmein>>",`, "  passwd: <<admin>> # for tests", "Driver={x};Uid=sa;Pwd=<<kingfisher>>;", "Driver={x};UID=sa;PWD=<<{an:12}>>;Encrypt=yes", "Server=db;UID=sa;PWD=<<kingfisher>>;Encrypt=yes", "tool --password <<kingfisher>> run",
 			"password: <<correct-horse-battery-staple>>", "user=jo password=<<kingfisher>> host=db", "{user: jo, password: <<kingfisher>>, port: 1}", "new_password: <<kingfisher!>>",
 			"API Key: <<{an:31}7>>", "Your new API key: <<{hex:31}7>>", "Access key = <<{an:31}7>>", `"API Key": "<<{an:31}7>>",`, "| API Key | <<{an:31}7>> |", "Private Key: <<{an:42}7=>>",
@@ -562,7 +565,7 @@ var Builtins = []Rule{
 			"password: must be longer", "Password: incorrect", "password=invalid", `"password": "required"`, "password: String!", "password: nullable", "Changing password: aborted", "  -p, --password strings   passwords to try", "cd /x;PWD=/x", "password=newValue", "password = user_input", "login(user, password=creds)", "use the --password flag",
 			"passwd: files systemd", "input[type=password]:focus", "/etc/passwd:root", `"password": "new-password"`, `"password": "Password"`, "passphrase: kingfisher", "token: kingfisher", "api_key: kingfisher", "password=abc",
 			`errorKey: "TokenResponseFactory"`,
-			"API key: value", "Invalid API key: must be 32 characters", "API Key: <your API key>", "Public Key: {an:31}7", "Primary Key: {an:31}7", "SSH key: {an:31}7", "monkey access point key: {an:31}7", "API Key: https://example.com/keys/v2", "Private key: (hidden)", "Key 1: {an:31}7", "Signing key: SHA256:{an:43}", "Encryption key: arn:aws:kms:us-east-1:123456789012:key/1234", "Signing Key: {HEX:40}", "Access Key: Ctrl+Shift+F12", "Private Key: SHA256:{an:43}", "Private Key: id_ed25519_work2", "Private Key: ECDSA-P256-SHA384", "Secret key: arn:aws:kms:us-east-1:123456789012:key/12345678", "Your API  key: {an:31}7",
+			`"SecretString": "string"`, "  SecretString: !Sub my-secret-2", "  SecretString: |-", "SecretString: aws.String(value2)", `{"Name":"/prod/db","Type":"String","Value":"{an:12}"}`, "secret_string = jsonencode(var.db2)", `{"id":"https://v.vault.azure.net/keys/ab/1","value":"{an:12}"}`, "API key: value", "Invalid API key: must be 32 characters", "API Key: <your API key>", "Public Key: {an:31}7", "Primary Key: {an:31}7", "SSH key: {an:31}7", "monkey access point key: {an:31}7", "API Key: https://example.com/keys/v2", "Private key: (hidden)", "Key 1: {an:31}7", "Signing key: SHA256:{an:43}", "Encryption key: arn:aws:kms:us-east-1:123456789012:key/1234", "Signing Key: {HEX:40}", "Access Key: Ctrl+Shift+F12", "Private Key: SHA256:{an:43}", "Private Key: id_ed25519_work2", "Private Key: ECDSA-P256-SHA384", "Secret key: arn:aws:kms:us-east-1:123456789012:key/12345678", "Your API  key: {an:31}7",
 		},
 		Source: "docs/specs/002-pattern-library.md", Verified: checked,
 	},

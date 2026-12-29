@@ -741,3 +741,11 @@ secret: <<{al:5}7\n{an:31}7>>
 {"--password":"<<{an:15}7\n{lan:15}7>>"}
 secret: password=<<{an:7}7\n{lan:7}7>>
 API Key : {an:30}7\tprivate_key: <<{an:31}7>>
+# output of secret stores
+password    <<aB3c{an:8}>>
+ password | <<aB3c{an:8}>>
+  api_key      <<aB3c{an:28}>>
+    "SecretString": "<<{an:31}7>>",
+{"Name":"/prod/db","Type":"SecureString","Value":"<<{an:12}>>","Version":1}
+PARAMETER	arn:aws:ssm:us-east-1:123456789012:parameter/x	text	/x	SecureString	<<{an:12}>>	1
+{"id":"https://v.vault.azure.net/secrets/ab/{hex:32}","name":"ab","tags":null,"value":"<<{an:12}>>"}

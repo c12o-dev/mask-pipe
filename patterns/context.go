@@ -27,7 +27,8 @@ var (
 	weakNames   = []string{
 		"secret", "token", "credential", "credentials", "xamzsignature",
 		"accesskey", "apikey", "privatekey", "encryptionkey", "signingkey", "secretkey", "accountkey", "masterkey", "authkey", "unsealkey", "recoverykey",
-		"tls.key", // in a Kubernetes Secret
+		"secretstring", // in AWS Secrets Manager
+		"tls.key",      // in a Kubernetes Secret
 	}
 	// pluralNames count only in NAME=value form; "tokens: 4096" is a statistic.
 	pluralNames = []string{"secrets", "tokens", "apikeys", "accesskeys"}
@@ -176,6 +177,20 @@ func findNamed(line []byte, emit func(int, int)) {
 	s.pair()
 	if m := netrc.FindSubmatchIndex(line); m != nil {
 		emit(m[2], m[3])
+	}
+	seen := 0 // values with escaped quotes would be scanned again and again
+	for _, m := range secretString.FindAllIndex(line, -1) {
+		if m[0] < seen {
+			continue
+		}
+		from, to, quoted := valueAt(line, m[1], 0, false, true)
+		if !quoted && line[m[1]-1] != ':' && line[m[1]-1] != '"' && !codeLike.Match(line[from:to]) && strings.IndexByte("{[|>!$", at(line, from)) < 0 {
+			to = plainScalarEnd(line, to)
+			quoted = line[m[0]] != '"'
+		}
+		if seen = to; quoted && to > from && !placeholder.Match(line[from:to]) {
+			emit(from, to)
+		}
 	}
 }
 
@@ -378,9 +393,16 @@ func (s *namedScan) pair() {
 	if !bytes.Contains(s.line, []byte("alue")) {
 		return
 	}
-	for _, m := range terraformInline.FindAllIndex(s.line, -1) {
-		if from, to := ValueField(s.line[m[1]:]); to > from {
-			s.emit(m[1]+from, m[1]+to)
+	for _, re := range []*regexp.Regexp{terraformInline, storeInline} {
+		seen := 0
+		for _, m := range re.FindAllIndex(s.line, -1) {
+			if m[0] < seen {
+				continue
+			}
+			if from, to := ValueField(s.line[m[1]:]); to > from {
+				s.emit(m[1]+from, m[1]+to)
+				seen = m[1] + to
+			}
 		}
 	}
 	for pos := 0; pos < len(s.line); {
@@ -419,13 +441,29 @@ func ValueField(line []byte) (start, end int) {
 		return 0, 0
 	}
 	from, to, quoted := valueAt(line, m[1], 0, false, true)
-	if to <= from || placeholder.Match(line[from:to]) || !quoted && (line[from] == '{' || line[from] == '[') {
+	if to <= from || placeholder.Match(line[from:to]) || !quoted && (line[from] == '{' || line[from] == '[' || yamlBlock.Match(line[from:to])) {
 		return 0, 0
 	}
 	if m := jsonNumber.FindSubmatchIndex(line[from:]); m != nil && !quoted {
 		to = from + m[3]
 	}
+	if c := at(bytes.TrimLeft(line, " \t"), 0); !quoted && (c == 'v' || c == 'V') {
+		to = plainScalarEnd(line, to)
+	}
 	return from, to
+}
+
+// yamlBlock announces a value on the lines below.
+var yamlBlock = regexp.MustCompile(`^[|>][+-]?[0-9]?[+-]?$`)
+
+// plainScalarEnd returns where a value without quotes ends that is alone on a
+// line of YAML and goes on at i: at a comment, or at the end of the line.
+func plainScalarEnd(line []byte, i int) int {
+	rest := line[i:]
+	if n := bytes.Index(rest, []byte(" #")); n >= 0 {
+		rest = rest[:n]
+	}
+	return i + len(bytes.TrimRight(rest, " \t\r"))
 }
 
 var (
