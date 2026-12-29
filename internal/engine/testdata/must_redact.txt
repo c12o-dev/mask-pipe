@@ -155,6 +155,7 @@ runner <<glrtr-{url:60}.01.{lan:9}>>
 workspace <<glwt-{url:20}>>
 job runner <<gljsrt-eyJ{url:33}.eyJ{url:120}.{url:43}>> issued
 GET /-/health probe <<glhcat-{url:20}>> 200
+GET /login?next=%252Fa%253Fx%253D<<glpat-{url:20}>>%2526b%253D1 302
 # npm_token
 KEY=<<npm_{an:36}>>
   "key": "<<npm_{an:36}>>",
@@ -489,6 +490,8 @@ token=<<eyJ{url:33}.eyJ{url:60}.{url:342}>>
 Bearer <<eyJ{url:33}.eyJ{url:60}.{url:43}>>
 "id_token":"<<eyJ{url:33}.eyJ{url:60}.{url:43}>>"
 ?jwt=<<eyJ{url:33}.eyJ{url:60}.{url:43}>>&x=1
+GET /login?next=%252Fcb%253Fid_token%253D<<eyJ{url:33}.eyJ{url:60}.{url:43}>>%2526state%253D1 302
+next=%25252Fcb%25253Fx%25253D<<eyJ{url:33}.eyJ{url:60}.{url:43}>>%252526y
 # encoded_private_key
   tls.key: <<LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQo{an:400}>>
 key=<<LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCk{an:400}>>
