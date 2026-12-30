@@ -756,3 +756,8 @@ PARAMETER	arn:aws:ssm:us-east-1:123456789012:parameter/x	text	/x	SecureString	<<
           ~ DB_PASSWORD     = "" -> "<<{an:15}7>>"
           ~ API_TOKEN       = "host=db password=<<{an:15}7>>" -> ""
           ~ JWT_SECRET      = null -> "<<{an:31}7>>"
+# tokens behind control characters that are written out
+^I<<ghp_{an:36}>>$
+name^I<<AKIA{b32:16}>>^I2026$
+sendto(3, "\0\0\0\10<<glpat-{url:20}>>\0", 25, 0) = 25
+"\b<<ghp_{an:36}>>\v"
