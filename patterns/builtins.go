@@ -547,6 +547,7 @@ var Builtins = []Rule{
 			`["--password","<<{an:11}7>>"]`, `{"name":"DB_PASSWORD","value":"<<{an:14}>>"}`, "map[X-Api-Key:[<<{an:19}7>>]]", "DB_PASSWORD=<<{an:14}>> ./run.sh now",
 			"  tls.key: <<TUlJ{an:36}7>>", `{"db":{"sensitive":true,"type":"string","value":"<<{an:12}>>"}}`, "redis-server --requirepass=<<{an:12}7>>",
 			`    "SecretString": "<<{an:31}7>>",`, "SecretString: <<{an:15}7>>", "SecretString: <<{an:7} {an:7}, {an:6}>>", `{"Name":"/prod/db","Type":"SecureString","Value":"<<{an:12}>>","Version":1}`,
+			`{"Name":"/prod/db","Type":"SecureString","KeyId":"alias/aws/ssm","LastModifiedDate":1582154711.976,"LastModifiedUser":"arn:aws:iam::123456789012:user/jo","Value":"<<{an:12}>>","Version":1}`,
 			`{"id":"https://v.vault.azure.net/secrets/ab/{hex:32}","name":"ab","tags":null,"value":"<<{an:12}>>"}`,
 			"password: <<abcdefghij>>", "password=<<changeme>>", "password = <<Sunshine>>", `"password": "<<letmein>>",`, "  passwd: <<admin>> # for tests", "Driver={x};Uid=sa;Pwd=<<kingfisher>>;", "Driver={x};UID=sa;PWD=<<{an:12}>>;Encrypt=yes", "Server=db;UID=sa;PWD=<<kingfisher>>;Encrypt=yes", "tool --password <<kingfisher>> run",
 			"password: <<correct-horse-battery-staple>>", "user=jo password=<<kingfisher>> host=db", "{user: jo, password: <<kingfisher>>, port: 1}", "new_password: <<kingfisher!>>",

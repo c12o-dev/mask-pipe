@@ -11,9 +11,10 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 ### Added
 
 - Output of secret stores: `aws secretsmanager get-secret-value`,
-  `aws ssm get-parameter --with-decryption` and `az keyvault secret show` in
-  JSON, and random values in two columns, as `vault kv get` and psql's expanded
-  display print them.
+  `aws ssm get-parameter --with-decryption`,
+  `aws ssm get-parameter-history --with-decryption` and
+  `az keyvault secret show` in JSON, and random values in two columns, as
+  `vault kv get` and psql's expanded display print them.
 - Labels written with a blank are recognised, as in `API Key: …`,
   `Private Key: …` and Vault's `Unseal Key 1: …`. Before, only `API_KEY`,
   `api-key` and the like were.
