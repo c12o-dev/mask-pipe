@@ -8,6 +8,10 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
+**Urgent:** mask-pipe 0.2.0 prints new secrets in `terraform plan` when the old value was empty or a placeholder.
+
 ### Added
 
 - Output of secret stores: `aws secretsmanager get-secret-value`,
@@ -51,6 +55,9 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 
 ### Fixed
 
+- In the output of `terraform plan` and `tofu plan`, the new value of a password,
+  key or token was shown if the old one was empty or a placeholder, as in
+  `~ API_KEY = "changeme" -> "…"`.
 - A token or key of small letters and digits was shown if a line break written as
   `\n` or `\r\n` followed it directly, as in JSON logs and in the HTTP traces of
   Python.

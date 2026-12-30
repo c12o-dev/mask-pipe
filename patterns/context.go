@@ -286,19 +286,26 @@ func (s *namedScan) value(start, end, v int, assign bool) int {
 	if m := jsonNumber.FindSubmatchIndex(line[from:]); m != nil && !quoted && at(line, start-1) == '"' && at(line, end) != '=' {
 		to = from + m[3] // more objects may follow without a space
 	}
-	if next := s.try(start, end, from, to, quoted, env); next > 0 {
-		// Terraform shows a change as "old" -> "new".
-		rest := line[to:]
-		if m := arrow.FindIndex(rest); m != nil {
-			from, to, quoted = valueAt(line, to+m[1], start, env, isStrong)
-			if to > from && !placeholder.Match(line[from:to]) {
-				s.emit(from, to)
-				return to
-			}
-		}
+	next := s.try(start, end, from, to, quoted, env)
+	// Terraform shows a change as "old" -> "new".
+	m := arrow.FindIndex(line[to:])
+	if m == nil {
 		return next
 	}
-	return 0
+	from, to, quoted = valueAt(line, to+m[1], start, env, isStrong)
+	switch {
+	case next == 0:
+		// The old value was empty or a stand-in, so the new one is judged by
+		// itself. Without quotes the arrow is more likely to be code.
+		if quoted {
+			s.try(start, end, from, to, quoted, env)
+		}
+		return 0 // the old value may still contain a secret
+	case to > from && !placeholder.Match(line[from:to]):
+		s.emit(from, to)
+		return to
+	}
+	return next
 }
 
 var jsonNumber = regexp.MustCompile(`^(-?[0-9]+(?:\.[0-9]+)?)(?:[\s,}\]]|$)`)
