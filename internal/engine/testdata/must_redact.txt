@@ -749,3 +749,5 @@ password    <<aB3c{an:8}>>
 {"Name":"/prod/db","Type":"SecureString","Value":"<<{an:12}>>","Version":1}
 PARAMETER	arn:aws:ssm:us-east-1:123456789012:parameter/x	text	/x	SecureString	<<{an:12}>>	1
 {"id":"https://v.vault.azure.net/secrets/ab/{hex:32}","name":"ab","tags":null,"value":"<<{an:12}>>"}
+# named_secret, history of a parameter
+{"Name":"/prod/db","Type":"SecureString","KeyId":"alias/aws/ssm","LastModifiedDate":1582154711.976,"LastModifiedUser":"arn:aws:iam::123456789012:user/jo","Value":"<<{an:12}>>","Version":1}

@@ -400,6 +400,8 @@ func findJWK(line []byte, emit func(int, int)) {
 
 // --- Values below their name ---
 
+const historyName = `(?:KeyId|LastModifiedDate|LastModifiedUser|Description)`
+
 var (
 	netrcAbove    = regexp.MustCompile(`^\s*(?:machine\s+\S+|default|login\s+\S+|account\s+\S+)(?:\s+(?:login|account)\s+\S+)?\s*$`)
 	netrcPassword = regexp.MustCompile(`^\s*password\s+(?:"([^"]+)"|([^\s"]\S*))\s*(?:#.*)?$`)
@@ -410,10 +412,15 @@ var (
 	terraformInline    = regexp.MustCompile(`"sensitive\\?"\s*:\s*true\s*,\s*(?:\\?"type\\?"\s*:\s*(?:\\?"[^"]*"|\[[^\]]*\])\s*,\s*)?`)
 	// secureType and azureID stand above "Value" in what "aws ssm get-parameter"
 	// and "az keyvault secret show" print.
-	secureType  = regexp.MustCompile(`^\s*"?Type"?\s*:\s*"?SecureString"?\s*,?\s*$`)
-	azureID     = regexp.MustCompile(`^\s*"id"\s*:\s*"https://[\w.\-]+\.vault\.[\w.]+/secrets/[^"]*"\s*,?\s*$`)
-	azureField  = regexp.MustCompile(`^\s*"(?:kid|managed|name|tags)"\s*:\s*(?:null|true|false|\{\}|"[^"]*")\s*,\s*$|^\s*"tags"\s*:\s*\{\s*$|^\s*"file-encoding"\s*:\s*"[^"]*"\s*$|^\s*\},\s*$`)
-	storeInline = regexp.MustCompile(`"Type\\?"\s*:\s*\\?"SecureString\\?"\s*,\s*` +
+	secureType = regexp.MustCompile(`^\s*"?Type"?\s*:\s*"?SecureString"?\s*,?\s*$`)
+	azureID    = regexp.MustCompile(`^\s*"id"\s*:\s*"https://[\w.\-]+\.vault\.[\w.]+/secrets/[^"]*"\s*,?\s*$`)
+	azureField = regexp.MustCompile(`^\s*"(?:kid|managed|name|tags)"\s*:\s*(?:null|true|false|\{\}|"[^"]*")\s*,\s*$|^\s*"tags"\s*:\s*\{\s*$|^\s*"file-encoding"\s*:\s*"[^"]*"\s*$|^\s*\},\s*$`)
+	// historyField stands between the two in "aws ssm get-parameter-history".
+	// Without quotes, a description is too common between names and values that
+	// are no secrets.
+	historyField = regexp.MustCompile(`^\s*(?:"` + historyName + `"|KeyId|LastModifiedDate|LastModifiedUser)\s*:\s*\S`)
+	storeInline  = regexp.MustCompile(`"Type\\?"\s*:\s*\\?"SecureString\\?"\s*,\s*` +
+		`(?:\\?"` + historyName + `\\?"\s*:\s*(?:"(?:[^"\\]|\\.)*"|\\"[^"]*"|[0-9.]+)\s*,\s*)*` +
 		`|\.vault\.[\w.]+/secrets/[^"]*"\s*,\s*(?:"(?:kid|managed|name|tags)"\s*:\s*(?:null|true|false|\{[^{}]*\}|"[^"]*")\s*,\s*)*`)
 	secretString = regexp.MustCompile(`"SecretString\\?"\s*:\s*|^\s*SecretString:\s+`)
 	// secureText is the same as "aws --output text" prints it.
@@ -441,7 +448,9 @@ func AnnouncesSecret(line []byte) bool {
 
 // KeepsAnnouncement reports whether the line may stand between such a line and
 // the value.
-func KeepsAnnouncement(line []byte) bool { return typeField.Match(line) || azureField.Match(line) }
+func KeepsAnnouncement(line []byte) bool {
+	return typeField.Match(line) || azureField.Match(line) || historyField.Match(line)
+}
 
 // NetrcPassword returns the extent of the value in "password VALUE".
 func NetrcPassword(line []byte) (start, end int) {
