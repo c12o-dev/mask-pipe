@@ -566,6 +566,7 @@ var Builtins = []Rule{
 			"password: <<correct-horse-battery-staple>>", "user=jo password=<<kingfisher>> host=db", "{user: jo, password: <<kingfisher>>, port: 1}", "new_password: <<kingfisher!>>",
 			"API Key: <<{an:31}7>>", "Your new API key: <<{hex:31}7>>", "Access key = <<{an:31}7>>", `"API Key": "<<{an:31}7>>",`, "| API Key | <<{an:31}7>> |", "Private Key: <<{an:42}7=>>",
 			`{"msg":"done\nAPI Key: <<{hex:31}7>>\n"}`, `b'GET / HTTP/1.1\r\nX-Api-Key: <<{hex:31}7>>\r\n\r\n'`, "Unseal Key 1: <<{al:20}{an:22}7=>>", "Recovery Key 12: <<{al:20}{an:22}7=>>", "Unseal Key: <<{al:20}{an:22}7=>>", "| Unseal Key 1 | <<{al:20}{an:22}7=>> |", `"Unseal Key 1": "<<{al:20}{an:22}7=>>"`, "Unseal Key 1 = <<{al:20}{an:22}7=>>", "Unseal Key 1=<<{al:20}{an:22}7=>>", "[Unseal Key 1]: <<{al:20}{an:22}7=>>", "`Unseal Key 1`: <<{al:20}{an:22}7=>>",
+			"kubeadm join 10.0.0.1:6443 --token <<k{lan:5}.q{lan:14}7>> \\", "- token: <<k{lan:5}.q{lan:14}7>>", "token: <<k{lan:4}7.abcdefghijklmnop>>", "[bootstrap-token] Using token: <<k{lan:5}.q{lan:14}7>>", `"token": "<<k{lan:5}.q{lan:14}7>>"`,
 		},
 		NonExamples: []string{
 			"password = password", "token = getToken()", "token: Token", "PASSWORD=$PASSWORD", "PASSWORD=${DB_PASSWORD:-}", "PASSWORD=", "password: <your password>", `password: "********"`,
@@ -580,6 +581,7 @@ var Builtins = []Rule{
 			"passwd: files systemd", "input[type=password]:focus", "/etc/passwd:root", `"password": "new-password"`, `"password": "Password"`, "passphrase: kingfisher", "token: kingfisher", "api_key: kingfisher", "password=abc",
 			`errorKey: "TokenResponseFactory"`,
 			`"SecretString": "string"`, "  SecretString: !Sub my-secret-2", "  SecretString: |-", "SecretString: aws.String(value2)", `{"Name":"/prod/db","Type":"String","Value":"{an:12}"}`, "secret_string = jsonencode(var.db2)", `{"id":"https://v.vault.azure.net/keys/ab/1","value":"{an:12}"}`, "API key: value", "Invalid API key: must be 32 characters", "API Key: <your API key>", "Public Key: {an:31}7", "Primary Key: {an:31}7", "SSH key: {an:31}7", "monkey access point key: {an:31}7", "API Key: https://example.com/keys/v2", "Private key: (hidden)", "Key 1: {an:31}7", "Signing key: SHA256:{an:43}", "Encryption key: arn:aws:kms:us-east-1:123456789012:key/1234", "Signing Key: {HEX:40}", "Access Key: Ctrl+Shift+F12", "Private Key: SHA256:{an:43}", "Private Key: id_ed25519_work2", "Private Key: ECDSA-P256-SHA384", "Secret key: arn:aws:kms:us-east-1:123456789012:key/12345678", "Your API  key: {an:31}7",
+			"token: parser.nextidentifierxx", "token = lexer.next_identifier2", "token: abcdef.short7", "token: parsers.nextidentifier12", "token: Parser.nextIdentifier12", "token: config.averylongidentifier7", "key: random.identifierabcde.b7",
 		},
 		Source: "docs/specs/002-pattern-library.md", Verified: checked,
 	},

@@ -19,6 +19,10 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
   key at its end were shown.
 - Unbroken DNA sequences in capitals that begin with `ATAT` were taken for
   Atlassian tokens.
+- About half of all kubeadm bootstrap tokens were shown behind their label, as in
+  `kubeadm join … --token …` and `Using token: …`, because they looked like a
+  name with a dot. With such a token a machine can join a Kubernetes cluster
+  until it expires, after 24 hours by default.
 
 ## [0.2.1] - 2026-12-30
 
