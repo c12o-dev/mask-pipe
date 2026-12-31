@@ -488,11 +488,14 @@ var (
 	emailLike  = regexp.MustCompile(`^[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+$`)
 	dottedName = regexp.MustCompile(`^[A-Za-z_]\w*(?:(?:\.|->|::)[A-Za-z_]\w*)+$`)
 	// kebabName is a resource name such as my-app-tls-2024.
-	kebabName  = regexp.MustCompile(`^[a-z]+(?:-(?:[a-z]+|v?[0-9]{1,4}))+$`)
-	digitsOnly = regexp.MustCompile(`^[0-9.,:/-]+$`)
-	lettersEtc = regexp.MustCompile("^[A-Za-z_.:|&?!<>()\\[\\]{};,=/*+\\-]+$")
-	camelCase  = regexp.MustCompile(`^[a-z]*(?:[A-Z]{1,5}[a-z]{2,})*[A-Z]{0,5}$`)
-	smallHex   = regexp.MustCompile(`^-?0x[0-9A-Fa-f]{1,8}$`)
+	kebabName = regexp.MustCompile(`^[a-z]+(?:-(?:[a-z]+|v?[0-9]{1,4}))+$`)
+	// kubeadmToken lets a machine join a Kubernetes cluster. It looks like a
+	// name with a dot, but names of these lengths rarely contain a digit.
+	kubeadmToken = regexp.MustCompile(`^[a-z0-9]{6}\.[a-z0-9]{16}$`)
+	digitsOnly   = regexp.MustCompile(`^[0-9.,:/-]+$`)
+	lettersEtc   = regexp.MustCompile("^[A-Za-z_.:|&?!<>()\\[\\]{};,=/*+\\-]+$")
+	camelCase    = regexp.MustCompile(`^[a-z]*(?:[A-Z]{1,5}[a-z]{2,})*[A-Z]{0,5}$`)
+	smallHex     = regexp.MustCompile(`^-?0x[0-9A-Fa-f]{1,8}$`)
 )
 
 // valueAt returns the extent of the value starting at i. env marks a shell-style
@@ -597,6 +600,8 @@ func plausible(v []byte, k strength, quoted, env bool) bool {
 		return true
 	}
 	switch {
+	case kubeadmToken.Match(v) && bytes.ContainsAny(v, "0123456789"):
+		return true
 	case len(v) < 8 || pure || dottedName.Match(v) || kebabName.Match(v) || emailLike.Match(v):
 		return false
 	case words:

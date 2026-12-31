@@ -767,3 +767,8 @@ PARAMETER	arn:aws:ssm:us-east-1:123456789012:parameter/x	text	/x	SecureString	<<
 name^I<<AKIA{b32:16}>>^I2026$
 sendto(3, "\0\0\0\10<<glpat-{url:20}>>\0", 25, 0) = 25
 "\b<<ghp_{an:36}>>\v"
+# tokens of kubeadm, which look like a name with a dot
+kubeadm join 10.0.0.1:6443 --token <<k{lan:5}.q{lan:14}7>> \
+- token: <<k{lan:5}.q{lan:14}7>>
+[bootstrap-token] Using token: <<k{lan:5}.q{lan:14}7>>
+"token": "<<k{lan:5}.q{lan:14}7>>"
