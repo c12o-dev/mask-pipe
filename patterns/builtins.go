@@ -547,7 +547,7 @@ var Builtins = []Rule{
 	},
 	{
 		ID: NamedSecretID, Name: "Value labelled as a password, secret, token or key", Context: true,
-		Keywords: []string{"pass", "pwd", "secret", "token", "key", "credential", "x-amz-signature", "cookie", "authorization", `"sensitive`, "securestring", "vault.azure.net/secrets/"}, Find: findNamed, MidWord: true,
+		Keywords: []string{"pass", "pwd", "secret", "token", "key", "credential", "x-amz-signature", "cookie", "authorization", `"sensitive`, "securestring", "vault.azure.net/secrets/", "auth_salt", "logged_in_salt", "nonce_salt"}, Find: findNamed, MidWord: true,
 		Examples: []string{
 			"DB_PASSWORD=<<{an:20}>>", "      POSTGRES_PASSWORD: <<{an:19}7>>", `  password: <<{an:31}7>>`, `"api_key": "<<{an:31}7>>"`, `REDIS_PASSWORD="<<{an:3}7 {an:9}>>"`,
 			`"Env": ["POSTGRES_PASSWORD=<<{an:12}>>", "PATH=/bin"]`, "mysqldump --password=<<{an:11}7>> db", "tool --api-token <<{an:19}7>> run", "Server=x;Password=<<{an:11}7>>;Database=y",
@@ -567,6 +567,8 @@ var Builtins = []Rule{
 			"API Key: <<{an:31}7>>", "Your new API key: <<{hex:31}7>>", "Access key = <<{an:31}7>>", `"API Key": "<<{an:31}7>>",`, "| API Key | <<{an:31}7>> |", "Private Key: <<{an:42}7=>>",
 			`{"msg":"done\nAPI Key: <<{hex:31}7>>\n"}`, `b'GET / HTTP/1.1\r\nX-Api-Key: <<{hex:31}7>>\r\n\r\n'`, "Unseal Key 1: <<{al:20}{an:22}7=>>", "Recovery Key 12: <<{al:20}{an:22}7=>>", "Unseal Key: <<{al:20}{an:22}7=>>", "| Unseal Key 1 | <<{al:20}{an:22}7=>> |", `"Unseal Key 1": "<<{al:20}{an:22}7=>>"`, "Unseal Key 1 = <<{al:20}{an:22}7=>>", "Unseal Key 1=<<{al:20}{an:22}7=>>", "[Unseal Key 1]: <<{al:20}{an:22}7=>>", "`Unseal Key 1`: <<{al:20}{an:22}7=>>",
 			"kubeadm join 10.0.0.1:6443 --token <<k{lan:5}.q{lan:14}7>> \\", "- token: <<k{lan:5}.q{lan:14}7>>", "token: <<k{lan:4}7.abcdefghijklmnop>>", "[bootstrap-token] Using token: <<k{lan:5}.q{lan:14}7>>", `"token": "<<k{lan:5}.q{lan:14}7>>"`,
+			`{:host "db", :password "<<{an:11}7>>"}`, `{:db/password   "<<{an:11}7>>", :x 1}`, `::api-key "<<{hex:31}7>>"`, `"{:password \"<<{an:11}7>>\"}"`, `(connect :user "jo" :password "<<kingfisher>>")`,
+			"define('DB_PASSWORD', '<<{an:11}7>>');", "define( 'AUTH_KEY',         '<<{an:9} |{an:20}\"<{an:12} {an:18}>>' );", `{:m "see :foo " :x {:password "<<{an:11}7>>"}}`, "define('NONCE_KEY', '<<${{an:20}#{an:40}>>');", "define('NONCE_SALT',       '<<{an:9} |{an:20}>#{an:12} {an:18}>>');", `define("API_KEY", "<<{hex:31}7>>");`, "define('DB_PASSWORD', '<<kingfisher>>');", `"wp-config.php": "<?php\ndefine('DB_PASSWORD', '<<{an:11}7>>');\n"`, `{"c":"define(\"DB_PASSWORD\", \"<<{an:11}7>>\");"}`, `define('DB_PASSWORD', '<<{an:11}7>>`,
 		},
 		NonExamples: []string{
 			"password = password", "token = getToken()", "token: Token", "PASSWORD=$PASSWORD", "PASSWORD=${DB_PASSWORD:-}", "PASSWORD=", "password: <your password>", `password: "********"`,
@@ -582,6 +584,8 @@ var Builtins = []Rule{
 			`errorKey: "TokenResponseFactory"`,
 			`"SecretString": "string"`, "  SecretString: !Sub my-secret-2", "  SecretString: |-", "SecretString: aws.String(value2)", `{"Name":"/prod/db","Type":"String","Value":"{an:12}"}`, "secret_string = jsonencode(var.db2)", `{"id":"https://v.vault.azure.net/keys/ab/1","value":"{an:12}"}`, "API key: value", "Invalid API key: must be 32 characters", "API Key: <your API key>", "Public Key: {an:31}7", "Primary Key: {an:31}7", "SSH key: {an:31}7", "monkey access point key: {an:31}7", "API Key: https://example.com/keys/v2", "Private key: (hidden)", "Key 1: {an:31}7", "Signing key: SHA256:{an:43}", "Encryption key: arn:aws:kms:us-east-1:123456789012:key/1234", "Signing Key: {HEX:40}", "Access Key: Ctrl+Shift+F12", "Private Key: SHA256:{an:43}", "Private Key: id_ed25519_work2", "Private Key: ECDSA-P256-SHA384", "Secret key: arn:aws:kms:us-east-1:123456789012:key/12345678", "Your API  key: {an:31}7",
 			"token: parser.nextidentifierxx", "token = lexer.next_identifier2", "token: abcdef.short7", "token: parsers.nextidentifier12", "token: Parser.nextIdentifier12", "token: config.averylongidentifier7", "key: random.identifierabcde.b7",
+			"define( 'DB_PASSWORD', 'password_here' );", "define( 'AUTH_KEY',         'put your unique phrase here' );", "define('TEXT_PASSWORD', 'Passwort');", "define('TEXT_PASSWORD', 'パスワード');", "define('ENTRY_PASSWORD', 'Contraseña:');", "define('ERROR_PASSWORD', 'Your password must have at least 8 characters.');", "define('DB_PASSWORD', getenv('DB_PASSWORD'));", "define('NONCE_KEY', NONCE_VALUE_2);", "define('NONCE_KEY', '${WORDPRESS_NONCE_KEY_OF_PRODUCTION}');", "define('NONCE_KEY', 'Füge hier deine eigene Zeichenkette ein');", "define('SALT', '{an:40}');",
+			`{:password "The password of the user"}`, `f.label :password, "Password 12"`, `foo:token "{an:20}7"`, ":token value12345", `std::token "{an:20}7"`,
 		},
 		Source: "docs/specs/002-pattern-library.md", Verified: checked,
 	},

@@ -175,6 +175,8 @@ func findNamed(line []byte, emit func(int, int)) {
 		i = max(i, next-1)
 	}
 	s.pair()
+	s.defines()
+	s.keywords()
 	if m := netrc.FindSubmatchIndex(line); m != nil {
 		emit(m[2], m[3])
 	}
@@ -200,6 +202,76 @@ var setCommand = regexp.MustCompile(`(?:^|\s)(?:setx|set -[a-zA-Z]+)\s+$`)
 
 func setsVariable(before []byte) bool {
 	return len(before) >= 5 && setCommand.Match(before[max(0, len(before)-12):])
+}
+
+var (
+	phpDefine = regexp.MustCompile(`(?i)(?:\b|\\[nrt])define\s*\(\s*\\*["'](\w+)\\*["']\s*,\s*(\\*["'])`)
+	// wordpressKey names what signs the login cookies. WordPress generates
+	// these values from all printable characters, blanks included.
+	wordpressKey = regexp.MustCompile(`^(?:AUTH|SECURE_AUTH|LOGGED_IN|NONCE)_(?:KEY|SALT)$`)
+	// notGenerated is what else may stand there: a variable, or a request to
+	// put a phrase there. A generated value may begin with "${" as well.
+	notGenerated = regexp.MustCompile(`^(?:\$\{\w+\}|\$\(\w+\)|\{\{[\w .]+\}\}|[\p{L}\s.]+|\*+)$`)
+	// serviceName tells a password from a text on screen, which PHP programs
+	// define as well: define('TEXT_PASSWORD', 'Passwort').
+	serviceName = regexp.MustCompile(`^(?:DB|DATABASE|MYSQL|SQL|FTP|SMTP|REDIS|WP_REDIS)_`)
+
+	// keyword is one of Clojure or Lisp, which stands in front of its value
+	// without a separator: {:password "..."} or {:db/password "..."}.
+	keyword = regexp.MustCompile(`:(?:[\w.\-]+/)?([\w.\-]+)[ \t]+(\\*")`)
+)
+
+// defines handles PHP constants, as wp-config.php sets them.
+func (s *namedScan) defines() {
+	s.eachString(phpDefine, func(start, end, from, to int) {
+		name, v := s.line[start:end], s.line[from:to]
+		if wordpressKey.Match(name) && len(v) >= 32 && !notGenerated.Match(v) {
+			s.emit(from, to)
+			return
+		}
+		k, service := classify(name, true), serviceName.Match(name)
+		if !service && isForeignText(v) {
+			return
+		}
+		if k != harmless && plausible(v, k, true, false) || service && k == strong && s.wordPassword(name, end, from, to, true) {
+			s.emit(from, to)
+		}
+	})
+}
+
+func (s *namedScan) keywords() {
+	s.eachString(keyword, func(start, end, from, to int) {
+		colon := start - 1
+		if at(s.line, colon) == '/' {
+			colon = bytes.LastIndexByte(s.line[:colon], ':')
+		}
+		if at(s.line, colon-1) == ':' {
+			colon--
+		}
+		if !isNameChar(at(s.line, colon-1)) { // not std::token "..."
+			s.try(start, end, from, to, true, false)
+		}
+	})
+}
+
+// eachString calls visit for each sensitive name, with the extents of the name, group 1 of re, and of
+// the string whose opening quote is group 2.
+func (s *namedScan) eachString(re *regexp.Regexp, visit func(start, end, from, to int)) {
+	seen := 0 // values with escaped quotes would be scanned again and again
+	for _, m := range re.FindAllSubmatchIndex(s.line, -1) {
+		name := s.line[m[2]:m[3]]
+		if m[0] < seen || classify(name, true) == harmless && !wordpressKey.Match(name) {
+			continue
+		}
+		from, to, _ := valueAt(s.line, m[4], m[2], false, false)
+		seen = to
+		visit(m[2], m[3], from, to)
+	}
+}
+
+// isForeignText reports whether v has letters outside ASCII and no digit.
+func isForeignText(v []byte) bool {
+	return !bytes.ContainsAny(v, "0123456789") && bytes.ContainsFunc(v, func(r rune) bool { return r > unicode.MaxASCII })
 }
 
 func (s *namedScan) nameBefore(end int) int {

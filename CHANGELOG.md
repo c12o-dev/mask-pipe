@@ -23,6 +23,10 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
   `kubeadm join … --token …` and `Using token: …`, because they looked like a
   name with a dot. With such a token a machine can join a Kubernetes cluster
   until it expires, after 24 hours by default.
+- Passwords and keys in PHP constants were shown, as in the `wp-config.php` of
+  WordPress: `define('DB_PASSWORD', '…')`, also its keys and salts such as
+  `NONCE_SALT`. So were values behind a keyword of Clojure, as in
+  `{:password "…"}`.
 
 ## [0.2.1] - 2026-12-30
 

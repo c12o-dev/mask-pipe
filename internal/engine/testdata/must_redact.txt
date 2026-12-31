@@ -772,3 +772,7 @@ kubeadm join 10.0.0.1:6443 --token <<k{lan:5}.q{lan:14}7>> \
 - token: <<k{lan:5}.q{lan:14}7>>
 [bootstrap-token] Using token: <<k{lan:5}.q{lan:14}7>>
 "token": "<<k{lan:5}.q{lan:14}7>>"
+# PHP constants and Clojure keywords
+define( 'DB_PASSWORD', '<<{an:11}7>>' );
+define('NONCE_SALT',       '<<{an:9} |{an:20}>#{an:12} {an:18}>>');
+{:host "db", :password "<<{an:11}7>>"}
