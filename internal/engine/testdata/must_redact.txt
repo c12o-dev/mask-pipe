@@ -194,6 +194,8 @@ log\n<<sk_live_{an:99}>>\nnext
 https://example.com/?k=<<sk_live_{an:99}>>&v=1
 STRIPE_WEBHOOK_SECRET=<<whsec_{an:32}>>
 STRIPE=<<rk_live_{an:24}>>
+using <<sk_org_live_{an:99}>> now
+STRIPE=<<sk_org_test_{an:24}>>
 # shopify_token
 KEY=<<shpat_{hex:32}>>
   "key": "<<shpat_{hex:32}>>",
@@ -379,6 +381,9 @@ KEY=<<tskey-auth-k{an:9}CNTRL-{an:32}>>
 using <<tskey-auth-k{an:9}CNTRL-{an:32}>> for requests
 log\n<<tskey-auth-k{an:9}CNTRL-{an:32}>>\nnext
 https://example.com/?k=<<tskey-auth-k{an:9}CNTRL-{an:32}>>&v=1
+signed: <<tskey-auth-k{an:9}CNTRL-{an:32}--TL{b64:180}-{b64:86}>>
+"key":"<<tskey-auth-k{an:9}CNTRL-{an:32}--TL{an:90}\/{an:89}-{an:40}\u002B{an:45}>>"
+/up?k=<<tskey-auth-k{an:9}CNTRL-{an:32}--TL{an:90}%2F{an:89}-{an:40}%2B{an:45}>>&v=1
 # grafana_token
 KEY=<<glsa_{an:32}_{hex:8}>>
   "key": "<<glsa_{an:32}_{hex:8}>>",
@@ -478,6 +483,7 @@ KEY=<<ATATT3xFfGF0{url:170}>>
 using <<ATATT3xFfGF0{url:170}>> for requests
 log\n<<ATATT3xFfGF0{url:170}>>\nnext
 https://example.com/?k=<<ATATT3xFfGF0{url:170}>>&v=1
+using <<ATCTT3xFfGN0{url:170}={HEX:8}>> now
 # airtable_token
 KEY=<<pat{an:14}.{hex:64}>>
   "key": "<<pat{an:14}.{hex:64}>>",

@@ -173,11 +173,12 @@ var Builtins = []Rule{
 	prefixed("jfrog_key", "JFrog Artifactory key", `AKCp[A-Za-z0-9]{68,70}`, "AKCp{an:69}", betterleaks, "AKCp"),
 
 	// --- Payments and commerce ---
-	with(prefixed("stripe_key", "Stripe key", `(?:[spr]k_(?:live|test|prod)_|whsec_)[A-Za-z0-9]{24,}`, "sk_live_{an:99}",
-		"https://docs.stripe.com/keys", "sk_live_", "sk_test_", "rk_live_", "rk_test_", "pk_live_", "pk_test_", "k_prod_", "whsec_"),
+	with(prefixed("stripe_key", "Stripe key", `(?:[spr]k_(?:live|test|prod)_|sk_org_(?:live|test)_|whsec_)[A-Za-z0-9]{24,}`, "sk_live_{an:99}",
+		"https://docs.stripe.com/keys", "sk_live_", "sk_test_", "rk_live_", "rk_test_", "pk_live_", "pk_test_", "k_prod_", "whsec_", "sk_org_live_", "sk_org_test_"),
 		func(r *Rule) {
-			r.Examples = append(r.Examples, "STRIPE_WEBHOOK_SECRET=<<whsec_{an:32}>>", "STRIPE=<<rk_live_{an:24}>>")
-			r.NonExamples = append(r.NonExamples, "disk_test_{an:24}")
+			r.Verified = "2026-12-31"
+			r.Examples = append(r.Examples, "STRIPE_WEBHOOK_SECRET=<<whsec_{an:32}>>", "STRIPE=<<rk_live_{an:24}>>", "using <<sk_org_live_{an:99}>> now", "STRIPE=<<sk_org_test_{an:24}>>")
+			r.NonExamples = append(r.NonExamples, "disk_test_{an:24}", "disk_org_test_{an:24}", "sk_org_live_id")
 		}),
 	with(prefixed("shopify_token", "Shopify token", `shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32,}|shp(?:rt|sb|tka|ua)_[A-Za-z0-9]{32,}`, "shpat_{hex:32}", "https://github.com/Shopify/cli/blob/main/packages/app/src/cli/services/app-security-engine/rules/secret-rules.ts", "shpat_", "shpca_", "shppa_", "shpss_",
 		"shprt_", "shpsb_", "shptka_", "shpua_"),
@@ -270,7 +271,13 @@ var Builtins = []Rule{
 	prefixed("doppler_token", "Doppler token", `dp\.(?:pt|st|ct|sa|scim|audit)(?:\.[a-z0-9_-]{2,35})?\.[A-Za-z0-9]{40,44}`, "dp.pt.{an:43}", "https://docs.doppler.com/reference/auth-token-formats", "dp.pt.", "dp.st.", "dp.ct.", "dp.sa.", "dp.scim.", "dp.audit."),
 	prefixed("onepassword_token", "1Password service account token", `ops_eyJ[A-Za-z0-9+/_-]{100,}={0,3}`, "ops_eyJ{an:300}", "https://developer.1password.com/docs/service-accounts/", "ops_eyJ"),
 	prefixed("age_secret_key", "age secret key", `AGE-SECRET-KEY-(?:PQ-)?1[A-Z0-9]{58,}`, "AGE-SECRET-KEY-1{AN:58}", "https://age-encryption.org/v1", "AGE-SECRET-KEY-"),
-	prefixed("tailscale_key", "Tailscale key", `tskey-(?:[a-z]+-)?k?[A-Za-z0-9]{8,24}-[A-Za-z0-9]{20,40}`, "tskey-auth-k{an:9}CNTRL-{an:32}", "https://tailscale.com/kb/1085/auth-keys", "tskey-"),
+	// "tailscale lock sign" appends a signature and a private key to an auth key.
+	with(prefixed("tailscale_key", "Tailscale key", `tskey-(?:[a-z]+-)?k?[A-Za-z0-9]{8,24}-[A-Za-z0-9]{20,40}(?:--TL(?:[A-Za-z0-9+/-]|%(?:25)?2[BbFf]|\\/|\\u002[BbFf])+)?`, "tskey-auth-k{an:9}CNTRL-{an:32}", "https://tailscale.com/docs/reference/key-prefixes, https://github.com/tailscale/tailscale/blob/main/tka/sig.go", "tskey-"),
+		func(r *Rule) {
+			r.Verified = "2026-12-31"
+			r.Examples = append(r.Examples, "signed: <<tskey-auth-k{an:9}CNTRL-{an:32}--TL{b64:180}-{b64:86}>>",
+				`"key":"<<tskey-auth-k{an:9}CNTRL-{an:32}--TL{an:90}\/{an:89}-{an:40}\u002B{an:45}>>"`, "/up?k=<<tskey-auth-k{an:9}CNTRL-{an:32}--TL{an:90}%2F{an:89}-{an:40}%2B{an:45}>>&v=1")
+		}),
 	prefixed("grafana_token", "Grafana token", `glsa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}|glc_[A-Za-z0-9+/]{40,}={0,2}`, "glsa_{an:32}_{hex:8}", "https://grafana.com/docs/grafana/latest/administration/service-accounts/", "glsa_", "glc_"),
 	with(prefixed("sentry_token", "Sentry token", `sntry[csmu]_(?:[A-Za-z0-9+/=_]|%(?:25)?(?:2[BbFf]|3[Dd])|\\/|\\u00(?:2[BbFf]|3[Dd])){40,}|sntry[ai]_[a-f0-9]{64,}|sntryh_[A-Za-z0-9_-]{43,}`, "sntryu_{hex:64}", "https://docs.sentry.io/security-legal-pii/security/token-formats/", "sntrys_", "sntryu_",
 		"sntrym_", "sntryc_", "sntryh_", "sntrya_", "sntryi_"),
@@ -294,7 +301,13 @@ var Builtins = []Rule{
 	prefixed("notion_token", "Notion token", `ntn_[0-9]{11}[A-Za-z0-9]{35}`, "ntn_{d:11}{an:35}", betterleaks, "ntn_"),
 	prefixed("linear_key", "Linear key", `lin_(?:api|oauth)_[A-Za-z0-9]{40,}`, "lin_api_{an:40}", betterleaks, "lin_api_", "lin_oauth_"),
 	prefixed("figma_token", "Figma token", `figd_[A-Za-z0-9_-]{38,}`, "figd_{url:40}", betterleaks, "figd_"),
-	prefixed("atlassian_token", "Atlassian token", `ATAT[A-Za-z0-9_=-]{100,}`, "ATATT3xFfGF0{url:170}", "https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/", "ATAT"),
+	// Early on, one character outside ACGTN tells a token from a line of DNA.
+	with(prefixed("atlassian_token", "Atlassian token", `ATCTT3[A-Za-z0-9_=-]{99,}|ATAT[ACGTN]{0,10}[BD-FH-MO-SU-Za-z0-9_=-][A-Za-z0-9_=-]{98,}`, "ATATT3xFfGF0{url:170}", "https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/, https://github.com/secretlint/secretlint/blob/master/docs/rules/atlassian.md", "ATAT", "ATCTT3"),
+		func(r *Rule) {
+			r.Verified = "2026-12-31"
+			r.Examples = append(r.Examples, "using <<ATCTT3xFfGN0{url:170}={HEX:8}>> now")
+			r.NonExamples = append(r.NonExamples, "ATCTT3xFfGN0", "GATCTT3{AN:100}", "ATCTT---{AN:120}")
+		}),
 	with(prefixed("airtable_token", "Airtable token", `pat[A-Za-z0-9]{14}\.[a-f0-9]{64}`, "pat{an:14}.{hex:64}", "https://airtable.com/developers/web/guides/personal-access-tokens", "pat"), func(r *Rule) {}),
 
 	// --- Generic formats ---
