@@ -78,7 +78,15 @@ var Builtins = []Rule{
 		NonExamples: []string{"AKIA{b32:16}", "AKIA{b32:16} {hex:40}", "{b64:40}", "AKIA {b64:40}", "AKIA{b32:16} sha256 {hex:64}"},
 		Source:      "https://docs.aws.amazon.com/cli/latest/userguide/cli-usage-output-format.html", Verified: checked,
 	},
-	prefixed("aws_bedrock_key", "Amazon Bedrock API key", `ABSK[A-Za-z0-9+/]{109,269}={0,2}`, "ABSK{an:120}", betterleaks, "ABSK"),
+	// A long-term key begins with ABSK. A short-term key is a signed URL in
+	// base64, always for bedrock.amazonaws.com.
+	with(prefixed("aws_bedrock_key", "Amazon Bedrock API key", `ABSK[A-Za-z0-9+/]{109,269}={0,2}|bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t[A-Za-z0-9+/]{40,}={0,2}`, "ABSK{an:120}", betterleaks+", https://github.com/aws/aws-bedrock-token-generator-python/blob/main/aws_bedrock_token_generator/token_generator.py", "ABSK", "bedrock-api-key-"),
+		func(r *Rule) {
+			r.Verified = "2026-12-31"
+			r.Examples = append(r.Examples, "export AWS_BEARER_TOKEN_BEDROCK=<<bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t{an:120}==>>",
+				"using <<bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t{an:120}=>> now", "<<bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t{an:120}>>")
+			r.NonExamples = append(r.NonExamples, "aws-bedrock-api-key-rotation", "bedrock-api-key-{hex:32}", "registry/bedrock-api-key-{hex:64}", "bedrock-api-key-service/src/main/java/com/example/bedrock/keys/Rotator.java")
+		}),
 	with(prefixed("google_api_key", "Google API key", `AIza[A-Za-z0-9_-]{35}`, "AIza{url:35}",
 		"https://cloud.google.com/docs/authentication/api-keys", "AIza"), func(r *Rule) {}),
 	prefixed("google_gemini_key", "Google Gemini API key", `AQ\.Ab8RN6[A-Za-z0-9_-]{44}`, "AQ.Ab8RN6{url:44}", betterleaks, "AQ.Ab8RN6"),
@@ -170,7 +178,13 @@ var Builtins = []Rule{
 	prefixed("pypi_token", "PyPI token", `pypi-[A-Za-z0-9_-]{50,}`, "pypi-AgEIcHlwaS5vcmc{url:150}", "https://pypi.org/help/#apitoken", "pypi-"),
 	prefixed("rubygems_key", "RubyGems key", `rubygems_[a-f0-9]{48}`, "rubygems_{hex:48}", "https://guides.rubygems.org/api-key-scopes/", "rubygems_"),
 	prefixed("dockerhub_token", "Docker Hub token", `dckr_(?:pat|oat)_[A-Za-z0-9_-]{27,32}`, "dckr_pat_{url:27}", betterleaks, "dckr_pat_", "dckr_oat_"),
-	prefixed("jfrog_key", "JFrog Artifactory key", `AKCp[A-Za-z0-9]{68,70}`, "AKCp{an:69}", betterleaks, "AKCp"),
+	// cmVmdGtu is "reftkn" in base64, the start of a reference token.
+	with(prefixed("jfrog_key", "JFrog Artifactory key", `AKCp[A-Za-z0-9]{68,70}|cmVmdGtu[A-Za-z0-9]{56}`, "AKCp{an:69}", betterleaks, "AKCp", "cmVmdGtu"),
+		func(r *Rule) {
+			r.Verified = "2026-12-31"
+			r.Examples = append(r.Examples, "using <<cmVmdGtuOjAx{an:52}>> now", "curl -H 'X-JFrog-Art-Api: <<cmVmdGtuOjAx{an:52}>>'")
+			r.NonExamples = append(r.NonExamples, "cmVmdGtuOjAx", "{an:20}cmVmdGtu{an:80}")
+		}),
 
 	// --- Payments and commerce ---
 	with(prefixed("stripe_key", "Stripe key", `(?:[spr]k_(?:live|test|prod)_|sk_org_(?:live|test)_|whsec_)[A-Za-z0-9]{24,}`, "sk_live_{an:99}",

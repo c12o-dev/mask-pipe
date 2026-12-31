@@ -27,6 +27,10 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
   WordPress: `define('DB_PASSWORD', '…')`, also its keys and salts such as
   `NONCE_SALT`. So were values behind a keyword of Clojure, as in
   `{:password "…"}`.
+- Short-term API keys for Amazon Bedrock (`bedrock-api-key-…`) were shown, also
+  in `AWS_BEARER_TOKEN_BEDROCK=…`, the variable that AWS names for them. So were
+  reference tokens of JFrog Artifactory (`cmVmdGtu…`) where no label announced
+  them.
 
 ## [0.2.1] - 2026-12-30
 

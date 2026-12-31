@@ -31,6 +31,9 @@ KEY=<<ABSK{an:120}>>
 using <<ABSK{an:120}>> for requests
 log\n<<ABSK{an:120}>>\nnext
 https://example.com/?k=<<ABSK{an:120}>>&v=1
+export AWS_BEARER_TOKEN_BEDROCK=<<bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t{an:1400}==>>
+using <<bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t{an:1400}=>> now
+<<bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t{an:1400}>>
 # google_api_key
 KEY=<<AIza{url:35}>>
   "key": "<<AIza{url:35}>>",
@@ -186,6 +189,8 @@ KEY=<<AKCp{an:69}>>
 using <<AKCp{an:69}>> for requests
 log\n<<AKCp{an:69}>>\nnext
 https://example.com/?k=<<AKCp{an:69}>>&v=1
+using <<cmVmdGtuOjAx{an:52}>> now
+curl -H 'X-JFrog-Art-Api: <<cmVmdGtuOjAx{an:52}>>'
 # stripe_key
 KEY=<<sk_live_{an:99}>>
   "key": "<<sk_live_{an:99}>>",
