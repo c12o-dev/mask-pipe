@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"regexp/syntax"
 	"slices"
+	"strings"
 
 	"github.com/c12o-dev/mask-pipe/patterns"
 )
@@ -189,7 +190,7 @@ func isHex(c byte) bool {
 }
 
 // startsWord reports whether a token may begin at line[i]. Text such as \n,
-// %3D, \u003d or an escaped colour code ends in a letter or digit without
+// ^I, %3D, \u003d or an escaped colour code ends in a letter or digit without
 // being part of the word that follows. A URL inside a URL has %253D instead.
 func startsWord(line []byte, at []int, i int) bool {
 	if i == 0 || !isWord(line[i-1]) {
@@ -201,6 +202,14 @@ func startsWord(line []byte, at []int, i int) bool {
 	c := line[i-1]
 	if i >= 2 && line[i-2] == '\\' && (c == 'n' || c == 'r' || c == 't') {
 		return true
+	}
+	if i >= 2 && (line[i-2] == '\\' && strings.IndexByte("abfv", c) >= 0 || line[i-2] == '^' && (c >= 'A' && c <= 'Z' || c == '_')) {
+		return true
+	}
+	for j := i - 1; j >= max(1, i-3) && line[j] >= '0' && line[j] <= '7'; j-- {
+		if line[j-1] == '\\' {
+			return true // octal, as strace writes \0 and \10
+		}
 	}
 	if i >= 3 && isHex(c) && isHex(line[i-2]) {
 		percent := i - 3

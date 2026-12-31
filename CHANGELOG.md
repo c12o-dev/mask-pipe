@@ -8,6 +8,12 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 
 ## [Unreleased]
 
+### Fixed
+
+- Tokens such as `ghp_…` were shown if a control character written out in
+  letters or digits stood directly in front of them, such as `^I` from `cat -A`
+  or `\0` and `\10` from strace.
+
 ## [0.2.1] - 2026-12-30
 
 **Urgent:** mask-pipe 0.2.0 prints new secrets in `terraform plan` when the old value was empty or a placeholder.
