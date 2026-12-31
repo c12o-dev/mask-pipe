@@ -13,6 +13,12 @@ Turning "Unreleased" into a version heading on `main` requests a release; see
 - Tokens such as `ghp_…` were shown if a control character written out in
   letters or digits stood directly in front of them, such as `^I` from `cat -A`
   or `\0` and `\10` from strace.
+- Stripe organization keys (`sk_org_live_…`, `sk_org_test_…`) and Bitbucket
+  access tokens (`ATCTT…`) were shown where no label announced them, and of a
+  Tailscale auth key signed with `tailscale lock sign` the signature and private
+  key at its end were shown.
+- Unbroken DNA sequences in capitals that begin with `ATAT` were taken for
+  Atlassian tokens.
 
 ## [0.2.1] - 2026-12-30
 
